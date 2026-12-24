@@ -1,0 +1,29 @@
+[
+  {
+    "Name": "DesktopGL4",
+    "Projects": [
+      {
+        "Path": "Platforms\\DesktopGL4\\Chess.DesktopGL4.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "Content\\Content.csproj",
+        "Action": "None"
+      }
+    ]
+  }
+  ,
+  {
+    "Name": "WebGL2",
+    "Projects": [
+      {
+        "Path": "Platforms\\WebGL2\\Chess.WebGL2.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "Content\\Content.csproj",
+        "Action": "None"
+      }
+    ]
+  }
+]

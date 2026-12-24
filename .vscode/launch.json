@@ -1,0 +1,20 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Chess (DesktopGL4)",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}/Platforms/DesktopGL4/Chess.DesktopGL4.csproj",
+            "preLaunchTask": "Build: DesktopGL4"
+        }
+        ,
+        {
+            "name": "Chess (WebGL2)",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}/Platforms/WebGL2/Chess.WebGL2.csproj",
+            "preLaunchTask": "Build: WebGL2"
+        }
+    ]
+}
