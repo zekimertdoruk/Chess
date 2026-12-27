@@ -2,12 +2,18 @@
 using System;
 using System.Collections.Generic;
 
-namespace chess;
+namespace Chess;
 
-public readonly record struct Move(int startPos,int endPos)
+public readonly record struct Move
 {
-    public readonly int startPos = startPos;
-    public readonly int endPos = endPos;
+    public readonly int startPos;
+    public readonly int endPos;
+
+    private Move(int startPos,int endPos)
+    {
+        this.startPos = startPos;
+        this.endPos = endPos;
+    }
 
     /// <summary>
     /// Returns all moves for the current player
@@ -70,18 +76,18 @@ public readonly record struct Move(int startPos,int endPos)
         return [];
     }
 
-    private static Move[] GetMovesForPawn(Board board, int position, Color pieceColor)
+    private static Move[] GetMovesForPawn(Board board, int position, PieceColor pieceColor)
     {
         //TODO promotions,en passant
         Move[] moves = new Move[12];// Maximum number of moves a pawn can make
         int count = 0;
 
         var (file,rank) = Board.PosToFileRank(position);
-        int direction = pieceColor == Color.White ? 8 : -8;
+        int direction = pieceColor == PieceColor.White ? 8 : -8;
         if (board.SquareIsFree(position + direction))
         {
             moves[count++] = new Move(position,position + direction);
-            bool firstMove = pieceColor == Color.White ? rank == 1 : rank == 6;
+            bool firstMove = pieceColor == PieceColor.White ? rank == 1 : rank == 6;
             if (firstMove && board.SquareIsFree(position + 2*direction))
             {
                 moves[count++] = new Move(position,position + 2*direction);
@@ -103,7 +109,7 @@ public readonly record struct Move(int startPos,int endPos)
         return moves;
     }
 
-    private static Move[] GetMovesForKing(Board board, int position, Color pieceColor)
+    private static Move[] GetMovesForKing(Board board, int position, PieceColor pieceColor)
     {//TODO check for check,castling
         Move[] moves = new Move[8];// Maximum number of moves a king can make
         int count = 0;
@@ -122,7 +128,7 @@ public readonly record struct Move(int startPos,int endPos)
         return moves;
     }
 
-    private static Move[] GetMovesForKnight(Board board, int position, Color pieceColor)
+    private static Move[] GetMovesForKnight(Board board, int position, PieceColor pieceColor)
     {
         Move[] moves = new Move[8];// Maximum number of moves a knight can make
         int count = 0;
@@ -143,7 +149,7 @@ public readonly record struct Move(int startPos,int endPos)
 
     private static Move[] GetMovesForDirectionalPiece(Board board,int position,Piece piece)
     {
-        if (!DirectionalPieceDirections.TryGetValue(piece.pieceType, out (int,int)[]? directions))
+        if (!DirectionalPieceDirections.TryGetValue(piece.pieceType, out (int,int)[] directions))
         {
             throw new Exception("Piece is not directional");
         }

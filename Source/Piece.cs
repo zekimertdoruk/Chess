@@ -1,8 +1,7 @@
 
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 
-namespace chess;
+namespace Chess;
 
 public enum PieceType:byte
 {
@@ -14,7 +13,7 @@ public enum PieceType:byte
     Queen
 }
 
-public enum Color : byte
+public enum PieceColor : byte
 {
     White,
     Black
@@ -22,23 +21,23 @@ public enum Color : byte
 
 public static class ColorExtension{
 
-    public static Color Opposite(this Color color)
+    public static PieceColor Opposite(this PieceColor color)
     {
-        return color == Color.White ? Color.Black : Color.White;
+        return color == PieceColor.White ? PieceColor.Black : PieceColor.White;
     }
 
-    public static string Stringify(this Color color)
+    public static string Stringify(this PieceColor color)
     {
-        return color == Color.White ? "White" : "Black";
+        return color == PieceColor.White ? "White" : "Black";
     }
 }
 
-public readonly record struct Piece(PieceType pieceType, Color color){
+public readonly record struct Piece(PieceType pieceType, PieceColor color){
 
 
     public readonly PieceType pieceType = pieceType;
 
-    public readonly Color color = color;
+    public readonly PieceColor color = color;
 
     public static readonly Dictionary<PieceType,char> PiecetoChar = new()
     {

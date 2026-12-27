@@ -2,12 +2,12 @@
 using System;
 using System.Text;
 
-namespace chess;
+namespace Chess;
 
 public class Board
 {
     public Piece?[] Square;
-    public Color turnColor = Color.White;
+    public PieceColor turnColor = PieceColor.White;
 
     public Board()
     {
@@ -26,19 +26,25 @@ public class Board
 
     public bool SquareIsFree(int position) => Square[position] is null;
 
-    public bool SquareHasColorPiece(int position,Color color) => Square[position] is not null && Square[position]?.color == color;
+    public bool SquareHasColorPiece(int position,PieceColor color) => Square[position] is not null && Square[position]?.color == color;
 
     public bool TryMakeMove(Move move)
     {
         if (Move.GetMoves(this).Contains(move))
         {
-            //Needs modification when en passant,castling,promotion are implemented
-            Square[move.endPos] = Square[move.startPos];
-            Square[move.startPos] = null;
-            turnColor = turnColor.Opposite();
+            MakeMove(move);
             return true;
         }
         return false;
+    }
+
+    public void MakeMove(Move move)
+    {
+        //Use if it is known that move is a valid move
+        //Needs modification when en passant,castling,promotion are implemented
+        Square[move.endPos] = Square[move.startPos];
+        Square[move.startPos] = null;
+        turnColor = turnColor.Opposite();
     }
 
     public static bool TryParseSquare(string position,out int result)
@@ -71,8 +77,8 @@ public class Board
         board.ParseBoardFEN(BoardFENstring);
         board.turnColor = TurnFENstring switch
         {
-            "w" => Color.White,
-            "b" => Color.Black,
+            "w" => PieceColor.White,
+            "b" => PieceColor.Black,
             _ => throw new ArgumentException("Invalid FEN string"),
         };
         return board;
@@ -117,13 +123,13 @@ public class Board
                     throw new ArgumentException("Invalid FEN string");
                 }
                 bool isWhite = char.IsUpper(ch);
-                Square[FileRankToPos(file,rank)] = new Piece(value,isWhite ? Color.White : Color.Black);
+                Square[FileRankToPos(file,rank)] = new Piece(value,isWhite ? PieceColor.White : PieceColor.Black);
                 file++;
             }
         }
     }
 
-    public string Draw()
+    public string DrawASCII()
     {
         StringBuilder stringBuilder = new();
         for(int i = 7; i >= 0; i--)
@@ -134,9 +140,9 @@ public class Board
                 Piece? square = Square[FileRankToPos(j,i)];
                 if(square is Piece Nonemptysquare)
                 {
-                    Color color = Nonemptysquare.color;
+                    PieceColor color = Nonemptysquare.color;
                     char piece = Piece.PiecetoChar[Nonemptysquare.pieceType];
-                    stringBuilder.Append(color == Color.White ? piece : char.ToLower(piece));
+                    stringBuilder.Append(color == PieceColor.White ? piece : char.ToLower(piece));
                     if(j < 7){stringBuilder.Append('|');}
                     continue;
                 }

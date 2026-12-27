@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -9,8 +12,23 @@ public class Game1 : Game
     private GraphicsDeviceManager _graphics;
     private SpriteBatch _spriteBatch;
     private Texture2D _pixel;
+    private Texture2D _piecesSheet;
+    private Board board;
+    private int heldPiece = -1;
+    private MouseState _previousMouse;
+    private MouseState _currentMouse;
     private const int TileSize = 120; // 640x640 total board
-    
+    private Move[] validMoves = [];
+    public readonly Dictionary<PieceType,int> PieceToSpriteSheet = new()
+    {
+        [PieceType.Pawn] = 5,
+        [PieceType.King] = 0,
+        [PieceType.Knight] = 3,
+        [PieceType.Bishop] = 2,
+        [PieceType.Rook] = 4,
+        [PieceType.Queen] = 1,
+    };
+
     public Game1()
     {
         _graphics = new GraphicsDeviceManager(this);
@@ -21,6 +39,8 @@ public class Game1 : Game
     protected override void Initialize()
     {
         // TODO: Add your initialization logic here
+        string InitialBoardFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        board = Board.FENToBoard(InitialBoardFEN);
         base.Initialize();
     }
 
@@ -30,6 +50,8 @@ public class Game1 : Game
 
         _pixel = new Texture2D(GraphicsDevice, 1, 1);
         _pixel.SetData([Color.White]);
+
+        _piecesSheet = Content.Load<Texture2D>("Piece_SpriteSheet");
     }
 
     protected override void Update(GameTime gameTime)
@@ -41,7 +63,56 @@ public class Game1 : Game
             Exit();
 #endif
 
-        // TODO: Add your update logic here
+        if (IsActive)
+        {
+            _previousMouse = _currentMouse;
+            _currentMouse = Mouse.GetState();
+            bool startedHolding = _previousMouse.LeftButton == ButtonState.Released &&
+                                  _currentMouse.LeftButton == ButtonState.Pressed;
+            bool stoppedHolding = _previousMouse.LeftButton == ButtonState.Pressed &&
+                                  _currentMouse.LeftButton == ButtonState.Released;
+            Viewport viewport = GraphicsDevice.Viewport;
+            (int x,int y) boardTopLeft = (viewport.Width / 2 - 480,viewport.Height / 2 - 480);
+            Point pos = _currentMouse.Position;
+            if (startedHolding)
+            {
+                if(boardTopLeft.x <= pos.X && pos.X <= boardTopLeft.x + 8 * TileSize)
+                {
+                    if(boardTopLeft.y <= pos.Y && pos.Y <= boardTopLeft.y + 8 * TileSize)
+                    {
+                        int file = (pos.X - boardTopLeft.x) / TileSize;
+                        int rank = 7 - ((pos.Y - boardTopLeft.y) / TileSize);
+                        int piecePos = Board.FileRankToPos(file,rank);
+                        if (!board.SquareIsFree(piecePos))
+                        {
+                            if(board.Square[piecePos]?.color == board.turnColor)
+                            {
+                                heldPiece = piecePos;
+                                validMoves = Move.GetMovesForPiece(board,heldPiece);
+                            }
+                        }
+                    }
+                }
+            }
+            if (stoppedHolding)
+            {                
+                if(boardTopLeft.x <= pos.X && pos.X <= boardTopLeft.x + 8 * TileSize)
+                {
+                    if(boardTopLeft.y <= pos.Y && pos.Y <= boardTopLeft.y + 8 * TileSize)
+                    {
+                        int file = (pos.X - boardTopLeft.x) / TileSize;
+                        int rank = 7 - ((pos.Y - boardTopLeft.y) / TileSize);
+                        int piecePos = Board.FileRankToPos(file,rank);
+                        if (validMoves.Any(move => move.endPos == piecePos)){
+                            Move move = validMoves.First(move => move.endPos == piecePos);
+                            board.TryMakeMove(move);
+                        }
+                    }
+                }
+                heldPiece = -1;
+                validMoves = [];
+            }
+        }
 
         base.Update(gameTime);
     }
@@ -49,20 +120,43 @@ public class Game1 : Game
     protected override void Draw(GameTime gameTime)
     {
         GraphicsDevice.Clear(Color.Gray);
-        Viewport viewport = GraphicsDevice.Viewport;
         _spriteBatch.Begin();
 
         Color lightSquare = new(240, 217, 181);
         Color darkSquare = new(181, 136, 99);
+        Viewport viewport = GraphicsDevice.Viewport;
+        (int x,int y) boardTopLeft = (viewport.Width / 2 - 480,viewport.Height / 2 - 480);
 
         for (int rank = 0; rank < 8; rank++)
         {
             for (int file = 0; file < 8; file++)
             {
                 bool isLight = (rank + file) % 2 == 0;
-                Rectangle rect = new(file * TileSize + viewport.Width / 2 - 480, rank * TileSize + viewport.Height / 2 - 480, TileSize, TileSize);
-                _spriteBatch.Draw(_pixel, rect, isLight ? lightSquare : darkSquare);
+                Rectangle boardRect = new(file * TileSize + boardTopLeft.x, (7 - rank) * TileSize + boardTopLeft.y, TileSize, TileSize);
+                //Draw square
+                _spriteBatch.Draw(_pixel, boardRect, isLight ? lightSquare : darkSquare);
+                //Draw piece on square
+                int pos = Board.FileRankToPos(file,rank);
+                if (pos == heldPiece)
+                {
+                    continue;
+                }
+                if (!board.SquareIsFree(pos))
+                {
+                    Piece piece = (Piece)board.Square[pos];
+                    Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * TileSize,piece.color == PieceColor.White ? 0 : TileSize,TileSize,TileSize);
+                    boardRect = new(file * TileSize + boardTopLeft.x, (7 - rank) * TileSize + boardTopLeft.y,TileSize,TileSize);
+                    _spriteBatch.Draw(_piecesSheet,boardRect,spriteSheetRect,Color.White);
+                }
             }
+        }
+        if(heldPiece != -1)
+        {
+            Piece piece = (Piece)board.Square[heldPiece];
+            Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * TileSize,piece.color == PieceColor.White ? 0 : TileSize,TileSize,TileSize);
+            Point mousePos = _currentMouse.Position;
+            Rectangle boardRect = new(mousePos.X - TileSize / 2, mousePos.Y - TileSize / 2,TileSize,TileSize);
+            _spriteBatch.Draw(_piecesSheet,boardRect,spriteSheetRect,Color.White);
         }
         _spriteBatch.End();
 

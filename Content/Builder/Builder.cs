@@ -43,6 +43,8 @@ public class Builder : ContentBuilder
     public override IContentCollection GetContentCollection()
     {
         var content = new ContentCollection();
+        
+        content.Include("Piece_SpriteSheet.png");
 
         // No content is imported by default.
         // Define your content collection rules here.
