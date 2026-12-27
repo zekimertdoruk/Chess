@@ -1,1 +1,3 @@
 Content/Piece_SpriteSheet.xnb
+Content/Circle.xnb
+Content/Outline.xnb
