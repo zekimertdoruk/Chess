@@ -8,11 +8,17 @@ public readonly record struct Move
 {
     public readonly int startPos;
     public readonly int endPos;
+    public readonly bool KingsideCastleMove;
+    public readonly bool QueensideCastleMove;
+    public readonly bool InitialPawnMove;
 
-    private Move(int startPos,int endPos)
+    private Move(int startPos,int endPos,bool KingsideCastleMove = false,bool QueensideCastleMove = false,bool InitialPawnMove = false)
     {
         this.startPos = startPos;
         this.endPos = endPos;
+        this.KingsideCastleMove = KingsideCastleMove;
+        this.QueensideCastleMove = QueensideCastleMove;
+        this.InitialPawnMove = InitialPawnMove;
     }
 
     /// <summary>
@@ -90,7 +96,7 @@ public readonly record struct Move
             bool firstMove = pieceColor == PieceColor.White ? rank == 1 : rank == 6;
             if (firstMove && board.SquareIsFree(position + 2*direction))
             {
-                moves[count++] = new Move(position,position + 2*direction);
+                moves[count++] = new Move(position,position + 2*direction,InitialPawnMove:true);
             }
         }
         if (file != 0 && board.SquareHasColorPiece(position + direction - 1, pieceColor.Opposite()))
@@ -124,8 +130,35 @@ public readonly record struct Move
                 moves[count++] = new Move(position,nextPosition);
             }
         }
+        CastlingAvailability castlingAvailability = board.CastlingAvailabilityDict[pieceColor];
+        if((castlingAvailability & CastlingAvailability.Kingside) == CastlingAvailability.Kingside)
+        {
+            if (TryCastle([1, 2]))
+            {
+                moves[count++] = new Move(position,position + 2,KingsideCastleMove:true);
+            }
+        }
+        if((castlingAvailability & CastlingAvailability.Queenside) == CastlingAvailability.Queenside)
+        {
+            if (TryCastle([-1, -2, -3]))
+            {
+                moves[count++] = new Move(position,position - 2,QueensideCastleMove:true);
+            }
+        }
         Array.Resize(ref moves,count);
         return moves;
+        bool TryCastle(int[] castleSquares)
+        {
+            bool success = true;
+            for(int i = 0; i < castleSquares.Length; i++)
+            {
+                if(!board.SquareIsFree(position + castleSquares[i]))
+                {
+                    success = false;
+                }
+            }
+            return success;
+        }
     }
 
     private static Move[] GetMovesForKnight(Board board, int position, PieceColor pieceColor)

@@ -1,18 +1,24 @@
 
 using System;
+using System.Collections.Generic;
 using System.Text;
 
 namespace Chess;
+
+[Flags]
+public enum CastlingAvailability:byte
+{
+    Neither = 0,
+    Queenside = 1 << 0,
+    Kingside = 1 << 1,
+    Both = Queenside | Kingside,
+}
 
 public class Board
 {
     public Piece?[] Square;
     public PieceColor turnColor = PieceColor.White;
-
-    public Board()
-    {
-        Square = new Piece?[64];
-    }
+    public Dictionary<PieceColor,CastlingAvailability> CastlingAvailabilityDict;
 
     public static int PosToFile(int position) => position % 8;
 
@@ -41,9 +47,41 @@ public class Board
     public void MakeMove(Move move)
     {
         //Use if it is known that move is a valid move
-        //Needs modification when en passant,castling,promotion are implemented
+        //Needs modification when en passant,checks,promotion are implemented
+        Piece piece = (Piece)Square[move.startPos];
+        PieceType pieceType = piece.pieceType;
+        PieceColor color = piece.color;
         Square[move.endPos] = Square[move.startPos];
         Square[move.startPos] = null;
+        if (move.KingsideCastleMove)
+        {
+            Square[move.endPos+1] = null;
+            Square[move.endPos-1] = new Piece(PieceType.Rook,color);
+            CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
+        }
+        if (move.QueensideCastleMove)
+        {
+            Square[move.endPos-2] = null;
+            Square[move.endPos+1] = new Piece(PieceType.Rook,color);
+            CastlingAvailabilityDict[color] &= ~CastlingAvailability.Queenside;
+        }
+        if (pieceType == PieceType.King)
+        {
+            CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
+            CastlingAvailabilityDict[color] &= ~CastlingAvailability.Queenside;
+        }
+        if (pieceType == PieceType.Rook)
+        {
+            var (file,rank) = PosToFileRank(move.startPos);
+            if(file == 0 && rank == (color == PieceColor.White ? 0 : 7))
+            {
+                CastlingAvailabilityDict[color] &= ~CastlingAvailability.Queenside;
+            }
+            if(file == 7 && rank == (color == PieceColor.White ? 0 : 7))
+            {
+                CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
+            }
+        }
         turnColor = turnColor.Opposite();
     }
 
@@ -63,9 +101,9 @@ public class Board
         return false;
     }
 
-    public static Board FENToBoard(string FENstring)
+    public Board(string FENstring)
     {
-        Board board = new();
+        Square = new Piece?[64];
         string[] FENstrings = FENstring.Split(' ');
         if(FENstrings.Length != 6){throw new ArgumentException("Invalid FEN string");}
         string BoardFENstring = FENstrings[0];
@@ -74,14 +112,20 @@ public class Board
         string EnPassantFENstring = FENstrings[3];
         string HalfTurnFENstring = FENstrings[4];
         string TurnCountFENstring = FENstrings[5];
-        board.ParseBoardFEN(BoardFENstring);
-        board.turnColor = TurnFENstring switch
+        //Board
+        ParseBoardFEN(BoardFENstring);
+        //Turn
+        turnColor = TurnFENstring switch
         {
             "w" => PieceColor.White,
             "b" => PieceColor.Black,
             _ => throw new ArgumentException("Invalid FEN string"),
         };
-        return board;
+        //Castling
+        CastlingAvailabilityDict = new(){
+            [PieceColor.White] = CastlingAvailability.Both,
+            [PieceColor.Black] = CastlingAvailability.Both,
+        };
     }
 
     private void ParseBoardFEN(string FENstring)

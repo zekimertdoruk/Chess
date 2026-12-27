@@ -45,6 +45,8 @@ public class Builder : ContentBuilder
         var content = new ContentCollection();
         
         content.Include("Piece_SpriteSheet.png");
+        content.Include("Circle.png");
+        content.Include("Outline.png");
 
         // No content is imported by default.
         // Define your content collection rules here.

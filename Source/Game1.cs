@@ -12,6 +12,8 @@ public class Game1 : Game
     private GraphicsDeviceManager _graphics;
     private SpriteBatch _spriteBatch;
     private Texture2D _pixel;
+    private Texture2D _circle;
+    private Texture2D _outline;
     private Texture2D _piecesSheet;
     private Board board;
     private int heldPiece = -1;
@@ -40,7 +42,7 @@ public class Game1 : Game
     {
         // TODO: Add your initialization logic here
         string InitialBoardFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-        board = Board.FENToBoard(InitialBoardFEN);
+        board = new Board(InitialBoardFEN);
         base.Initialize();
     }
 
@@ -52,6 +54,8 @@ public class Game1 : Game
         _pixel.SetData([Color.White]);
 
         _piecesSheet = Content.Load<Texture2D>("Piece_SpriteSheet");
+        _circle = Content.Load<Texture2D>("Circle");
+        _outline = Content.Load<Texture2D>("Outline");
     }
 
     protected override void Update(GameTime gameTime)
@@ -103,9 +107,10 @@ public class Game1 : Game
                         int file = (pos.X - boardTopLeft.x) / TileSize;
                         int rank = 7 - ((pos.Y - boardTopLeft.y) / TileSize);
                         int piecePos = Board.FileRankToPos(file,rank);
+                        //Make a move
                         if (validMoves.Any(move => move.endPos == piecePos)){
                             Move move = validMoves.First(move => move.endPos == piecePos);
-                            board.TryMakeMove(move);
+                            board.MakeMove(move);
                         }
                     }
                 }
@@ -147,6 +152,10 @@ public class Game1 : Game
                     Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * TileSize,piece.color == PieceColor.White ? 0 : TileSize,TileSize,TileSize);
                     boardRect = new(file * TileSize + boardTopLeft.x, (7 - rank) * TileSize + boardTopLeft.y,TileSize,TileSize);
                     _spriteBatch.Draw(_piecesSheet,boardRect,spriteSheetRect,Color.White);
+                }
+                if (validMoves.Any(move => move.endPos == pos)){
+                    Rectangle rect = new(file * TileSize + boardTopLeft.x, (7 - rank) * TileSize + boardTopLeft.y,TileSize,TileSize);
+                    _spriteBatch.Draw(board.SquareIsFree(pos) ? _circle : _outline,rect,Color.Green * 0.5f);
                 }
             }
         }
