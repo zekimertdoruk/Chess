@@ -11,6 +11,15 @@ public class Game1 : Game
 {
     private GraphicsDeviceManager _graphics;
     private SpriteBatch _spriteBatch;
+    private RenderTarget2D _virtualTarget;
+    private const int VirtualWidth = 1920;
+    private const int VirtualHeight = 1200;
+    private Viewport viewport;
+    private float scale;
+    private int destW;
+    private int destH;
+    private int destX;
+    private int destY;
     private Texture2D _pixel;
     private Texture2D _circle;
     private Texture2D _outline;
@@ -43,6 +52,10 @@ public class Game1 : Game
         // TODO: Add your initialization logic here
         string InitialBoardFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
         board = new Board(InitialBoardFEN);
+        
+        Window.ClientSizeChanged += OnResize;
+        OnResize(null,null);
+
         base.Initialize();
     }
 
@@ -56,6 +69,18 @@ public class Game1 : Game
         _piecesSheet = Content.Load<Texture2D>("Piece_SpriteSheet");
         _circle = Content.Load<Texture2D>("Circle");
         _outline = Content.Load<Texture2D>("Outline");
+
+        _virtualTarget = new RenderTarget2D(GraphicsDevice, VirtualWidth, VirtualHeight);
+    }
+
+    private void OnResize(object sender, EventArgs e)
+    {
+        viewport = GraphicsDevice.Viewport;
+        scale = Math.Min((float)viewport.Width / VirtualWidth, (float)viewport.Height / VirtualHeight);
+        destW = (int)(VirtualWidth * scale);
+        destH = (int)(VirtualHeight * scale);
+        destX = (viewport.Width - destW) / 2;
+        destY = (viewport.Height - destH) / 2;
     }
 
     protected override void Update(GameTime gameTime)
@@ -75,17 +100,17 @@ public class Game1 : Game
                                   _currentMouse.LeftButton == ButtonState.Pressed;
             bool stoppedHolding = _previousMouse.LeftButton == ButtonState.Pressed &&
                                   _currentMouse.LeftButton == ButtonState.Released;
-            Viewport viewport = GraphicsDevice.Viewport;
-            (int x,int y) boardTopLeft = (viewport.Width / 2 - 480,viewport.Height / 2 - 480);
+            (int x,int y) boardTopLeft = (VirtualWidth / 2 - 480,VirtualHeight / 2 - 480);
             Point pos = _currentMouse.Position;
+            Point virtualPos = new((int)((pos.X-destX)/scale),(int)((pos.Y-destY)/scale));
             if (startedHolding)
             {
-                if(boardTopLeft.x <= pos.X && pos.X <= boardTopLeft.x + 8 * TileSize)
+                if(boardTopLeft.x <= virtualPos.X && virtualPos.X <= boardTopLeft.x + 8 * TileSize)
                 {
-                    if(boardTopLeft.y <= pos.Y && pos.Y <= boardTopLeft.y + 8 * TileSize)
+                    if(boardTopLeft.y <= virtualPos.Y && virtualPos.Y <= boardTopLeft.y + 8 * TileSize)
                     {
-                        int file = (pos.X - boardTopLeft.x) / TileSize;
-                        int rank = 7 - ((pos.Y - boardTopLeft.y) / TileSize);
+                        int file = (virtualPos.X - boardTopLeft.x) / TileSize;
+                        int rank = 7 - ((virtualPos.Y - boardTopLeft.y) / TileSize);
                         int piecePos = Board.FileRankToPos(file,rank);
                         if (!board.SquareIsFree(piecePos))
                         {
@@ -100,12 +125,12 @@ public class Game1 : Game
             }
             if (stoppedHolding)
             {                
-                if(boardTopLeft.x <= pos.X && pos.X <= boardTopLeft.x + 8 * TileSize)
+                if(boardTopLeft.x <= virtualPos.X && virtualPos.X <= boardTopLeft.x + 8 * TileSize)
                 {
-                    if(boardTopLeft.y <= pos.Y && pos.Y <= boardTopLeft.y + 8 * TileSize)
+                    if(boardTopLeft.y <= virtualPos.Y && virtualPos.Y <= boardTopLeft.y + 8 * TileSize)
                     {
-                        int file = (pos.X - boardTopLeft.x) / TileSize;
-                        int rank = 7 - ((pos.Y - boardTopLeft.y) / TileSize);
+                        int file = (virtualPos.X - boardTopLeft.x) / TileSize;
+                        int rank = 7 - ((virtualPos.Y - boardTopLeft.y) / TileSize);
                         int piecePos = Board.FileRankToPos(file,rank);
                         //Make a move
                         if (validMoves.Any(move => move.endPos == piecePos)){
@@ -124,13 +149,13 @@ public class Game1 : Game
 
     protected override void Draw(GameTime gameTime)
     {
+        GraphicsDevice.SetRenderTarget(_virtualTarget);
         GraphicsDevice.Clear(Color.Gray);
         _spriteBatch.Begin();
 
         Color lightSquare = new(240, 217, 181);
         Color darkSquare = new(181, 136, 99);
-        Viewport viewport = GraphicsDevice.Viewport;
-        (int x,int y) boardTopLeft = (viewport.Width / 2 - 480,viewport.Height / 2 - 480);
+        (int x,int y) boardTopLeft = (VirtualWidth / 2 - 480,VirtualHeight / 2 - 480);
 
         for (int rank = 0; rank < 8; rank++)
         {
@@ -164,11 +189,18 @@ public class Game1 : Game
             Piece piece = (Piece)board.Square[heldPiece];
             Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * TileSize,piece.color == PieceColor.White ? 0 : TileSize,TileSize,TileSize);
             Point mousePos = _currentMouse.Position;
-            Rectangle boardRect = new(mousePos.X - TileSize / 2, mousePos.Y - TileSize / 2,TileSize,TileSize);
+            Point virtualPos = new((int)((mousePos.X-destX)/scale),(int)((mousePos.Y-destY)/scale));
+            Rectangle boardRect = new(virtualPos.X - TileSize / 2, virtualPos.Y - TileSize / 2,TileSize,TileSize);
             _spriteBatch.Draw(_piecesSheet,boardRect,spriteSheetRect,Color.White);
         }
         _spriteBatch.End();
 
+        GraphicsDevice.SetRenderTarget(null);
+        GraphicsDevice.Clear(Color.Gray);
+         
+        _spriteBatch.Begin();
+        _spriteBatch.Draw(_virtualTarget, new Rectangle(destX, destY, destW, destH), Color.White);
+        _spriteBatch.End();
         base.Draw(gameTime);
     }
 }
