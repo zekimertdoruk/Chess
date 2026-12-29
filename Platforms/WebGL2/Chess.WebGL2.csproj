@@ -6,6 +6,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
     <WasmBuildNative>true</WasmBuildNative>
+    <RunAOTCompilation>true</RunAOTCompilation>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <MonoGamePlatform>WebGL2</MonoGamePlatform>
     <DefineConstants>$(DefineConstants);BROWSER</DefineConstants>
