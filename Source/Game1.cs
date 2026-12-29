@@ -5,7 +5,6 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System.Reflection.Metadata;
-using Microsoft.Xna.Framework.Input.Touch;
 
 namespace Chess;
 
@@ -35,8 +34,7 @@ public class Game1 : Game
     private int promotingPos = -1;
     private MouseState _previousMouse;
     private MouseState _currentMouse;
-    private int? _activeTouchId = null;
-    private const int TileSize = 120; // 960x960 total board
+    private const int TileSize = 120; // 640x640 total board
     private Move[] validMoves = [];
     public readonly Dictionary<PieceType,int> PieceToSpriteSheet = new()
     {
@@ -100,140 +98,90 @@ public class Game1 : Game
             Exit();
 #endif
 
-        if (!IsActive)
+        if (IsActive)
         {
-            base.Update(gameTime);
-            return;
-        }
-
-        _previousMouse = _currentMouse;
-        _currentMouse = Mouse.GetState();
-        TouchCollection touches = TouchPanel.GetState();
-        bool useTouch = touches.Count > 0;
-        if (useTouch)
-        {
-            HandleTouch(touches);
-        }
-        else
-        {
-            HandleMouse();
-        }
-        
-        base.Update(gameTime);
-    }
-    
-    private void HandleTouch(TouchCollection touches)
-    {        
-        if (_activeTouchId is not null)
-        {
-            if (touches.FindById((int)_activeTouchId,out TouchLocation touch))
-            {
-                if(touch.State == TouchLocationState.Released)
+            _previousMouse = _currentMouse;
+            _currentMouse = Mouse.GetState();
+            bool startedHolding = _previousMouse.LeftButton == ButtonState.Released &&
+                                  _currentMouse.LeftButton == ButtonState.Pressed;
+            bool stoppedHolding = _previousMouse.LeftButton == ButtonState.Pressed &&
+                                  _currentMouse.LeftButton == ButtonState.Released;
+            Point pos = _currentMouse.Position;
+            Point virtualPos = new((int)((pos.X-destX)/scale),(int)((pos.Y-destY)/scale));
+            if (startedHolding)
+            {          
+                if(PointToFileRank(virtualPos,out int file,out int rank))
                 {
-                    Point touchPos = new((int)touch.Position.X,(int)touch.Position.Y);
-                    Point virtualPos = new((int)((touchPos.X - destX) / scale), (int)((touchPos.Y - destY) / scale));
-                    OnUnClick(virtualPos);
-                }
-            }
-        }
-        else
-        {
-            TouchLocation touch = touches.First();
-            _activeTouchId = touch.Id;
-            Point touchPos = new((int)touch.Position.X,(int)touch.Position.Y);
-            Point virtualPos = new((int)((touchPos.X - destX) / scale), (int)((touchPos.Y - destY) / scale));
-            OnClick(virtualPos);
-        }
-    }
-
-    private void HandleMouse()
-    {        
-        bool startedHolding = _previousMouse.LeftButton == ButtonState.Released &&
-                                _currentMouse.LeftButton == ButtonState.Pressed;
-        bool stoppedHolding = _previousMouse.LeftButton == ButtonState.Pressed &&
-                                _currentMouse.LeftButton == ButtonState.Released;
-        Point mousePos = _currentMouse.Position;
-        Point virtualPos = new((int)((mousePos.X - destX) / scale), (int)((mousePos.Y - destY) / scale));
-        if (startedHolding)
-        {
-            OnClick(virtualPos);
-        }
-        if (stoppedHolding)
-        {
-            OnUnClick(virtualPos);
-        }
-    }
-
-    private void OnClick(Point virtualPos)
-    {            
-        if (PointToFileRank(virtualPos, out int file, out int rank))
-        {
-            int piecePos = Board.FileRankToPos(file, rank);
-            if (promotingPos != -1)
-            {
-                //Promotion
-                if (file == Board.PosToFile(promotingPos))
-                {
-                    int rankDiff = Math.Abs(Board.PosToRank(promotingPos) - rank);
-                    var promotionPiece = rankDiff switch
+                    int piecePos = Board.FileRankToPos(file,rank);
+                    if(promotingPos == -1)
                     {
-                        //Queen promotion
-                        0 => PieceType.Queen,
-                        //Rook promotion
-                        1 => PieceType.Rook,
-                        //Knight promotion
-                        2 => PieceType.Knight,
-                        //Bishop promotion
-                        3 => PieceType.Bishop,
-                        _ => PieceType.Pawn,
-                    };
-                    if (promotionPiece != PieceType.Pawn)
+                        if (!board.SquareIsFree(piecePos))
+                        {
+                            if(board.Square[piecePos]?.color == board.turnColor)
+                            {
+                                heldPiecePos = piecePos;
+                                validMoves = Move.GetMovesForPiece(board,heldPiecePos);
+                            }
+                        }
+                    }
+                    else
                     {
-                        Move move = validMoves.First(move => move.endPos == promotingPos && move.promotionPiece == promotionPiece);
-                        board.MakeMove(move);
+                        //Promotion
+                        if(file == Board.PosToFile(promotingPos))
+                        {
+                            int rankDiff = Math.Abs(Board.PosToRank(promotingPos) - rank);
+                            var promotionPiece = rankDiff switch
+                            {
+                                //Queen promotion
+                                0 => PieceType.Queen,
+                                //Rook promotion
+                                1 => PieceType.Rook,
+                                //Knight promotion
+                                2 => PieceType.Knight,
+                                //Bishop promotion
+                                3 => PieceType.Bishop,
+                                _ => PieceType.Pawn,
+                            };
+                            if (promotionPiece != PieceType.Pawn)
+                            {
+                                Move move = validMoves.First(move => move.endPos == promotingPos && move.promotionPiece == promotionPiece);
+                                board.MakeMove(move);
+                            }
+                        }
+                        promotingPos = -1;
+                        heldPiecePos = -1;
+                        validMoves = [];
                     }
                 }
-                promotingPos = -1;
-                heldPiecePos = -1;
-                validMoves = [];
-                return;
             }
-            if (!board.SquareIsFree(piecePos))
-            {
-                if (board.Square[piecePos]?.color == board.turnColor)
+            if (stoppedHolding)
+            {                
+                if(PointToFileRank(virtualPos,out int file,out int rank))
                 {
-                    heldPiecePos = piecePos;
-                    validMoves = Move.GetMovesForPiece(board, heldPiecePos);
+                    int piecePos = Board.FileRankToPos(file,rank);
+                    //Make a move
+                    if (validMoves.Any(move => move.endPos == piecePos)){
+                        Move move = validMoves.First(move => move.endPos == piecePos);
+                        if(move.moveType != MoveType.Promotion)
+                        {
+                            board.MakeMove(move);
+                        }
+                        else
+                        {
+                            //Promotion
+                            promotingPos = move.endPos;
+                        }
+                    }
+                }
+                if(promotingPos == -1)
+                {
+                    heldPiecePos = -1;
+                    validMoves = [];
                 }
             }
         }
-    }
 
-    private void OnUnClick(Point virtualPos)
-    {
-        if (PointToFileRank(virtualPos, out int file, out int rank))
-        {
-            int piecePos = Board.FileRankToPos(file, rank);
-            //Make a move
-            if (validMoves.Any(move => move.endPos == piecePos))
-            {
-                Move move = validMoves.First(move => move.endPos == piecePos);
-                if (move.moveType != MoveType.Promotion)
-                {
-                    board.MakeMove(move);
-                }
-                else
-                {
-                    //Promotion
-                    promotingPos = move.endPos;
-                }
-            }
-        }
-        if (promotingPos == -1)
-        {
-            heldPiecePos = -1;
-            validMoves = [];
-        }
+        base.Update(gameTime);
     }
 
     protected override void Draw(GameTime gameTime)
@@ -246,22 +194,19 @@ public class Game1 : Game
         {
             for (int file = 0; file < 8; file++)
             {
-                // Draw tiles
                 bool isLight = (rank + file) % 2 == 0;
                 DrawBoard(_pixel,file,rank,isLight ? lightSquare : darkSquare);
+                //Draw piece on square
                 int pos = Board.FileRankToPos(file,rank);
                 if (pos == heldPiecePos)
                 {
-                    // Don't draw the held piece here
                     continue;
                 }
-                // Draw pieces
                 if (!board.SquareIsFree(pos))
                 {
                     Piece piece = (Piece)board.Square[pos];
                     DrawBoardPiece(piece,file,rank,Color.White);
                 }
-                // Draw move annotations
                 if (validMoves.Any(move => move.endPos == pos)){
                     DrawBoard(board.SquareIsFree(pos) ? _circle : _outline,file,rank,Color.Green * 0.5f);
                 }
@@ -269,28 +214,15 @@ public class Game1 : Game
         }
         if(heldPiecePos != -1 && promotingPos == -1)
         {
-            // Draw held piece
             Piece piece = (Piece)board.Square[heldPiecePos];
             Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * TileSize,piece.color == PieceColor.White ? 0 : TileSize,TileSize,TileSize);
-            TouchCollection touches = TouchPanel.GetState();
-            Point virtualPos;
-            if(touches.Count > 0)
-            {
-                TouchLocation touch = touches.First(touch => touch.Id == _activeTouchId);
-                Point touchPos = new((int)touch.Position.X,(int)touch.Position.Y);
-                virtualPos = new((int)((touchPos.X-destX)/scale),(int)((touchPos.Y-destY)/scale));
-            }
-            else
-            {
-                Point mousePos = _currentMouse.Position;
-                virtualPos = new((int)((mousePos.X-destX)/scale),(int)((mousePos.Y-destY)/scale));
-            }
+            Point mousePos = _currentMouse.Position;
+            Point virtualPos = new((int)((mousePos.X-destX)/scale),(int)((mousePos.Y-destY)/scale));
             Rectangle boardRect = new(virtualPos.X - TileSize / 2, virtualPos.Y - TileSize / 2,TileSize,TileSize);
             _spriteBatch.Draw(_piecesSheet,boardRect,spriteSheetRect,Color.White);
         }
         if(promotingPos != -1)
         {
-            // Draw promotion options
             var (file,rank) = Board.PosToFileRank(promotingPos);
             int direction = board.turnColor == PieceColor.White ? -1 : 1;
             DrawBoard(_pixel,file,rank,Color.White);
@@ -328,7 +260,7 @@ public class Game1 : Game
         _spriteBatch.Draw(_piecesSheet, boardRect, spriteSheetRect, color);
     }
 
-    private static bool PointToFileRank(Point point,out int file,out int rank)
+    private bool PointToFileRank(Point point,out int file,out int rank)
     {           
         if(boardTopLeftX <= point.X && point.X <= boardTopLeftX + 8 * TileSize)
         {
