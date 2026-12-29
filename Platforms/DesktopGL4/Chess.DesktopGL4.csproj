@@ -32,6 +32,7 @@
     <PackageReference Include="MonoGame.Runtime.Windows.DesktopGL4" Version="3.8.7-preview.1" />
     <PackageReference Include="MonoGame.Runtime.Mac.DesktopGL4" Version="3.8.7-preview.1" />
     <PackageReference Include="MonoGame.Runtime.Linux.DesktopGL4" Version="3.8.7-preview.1" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <Import Project="../../Content/BuildContent.targets" />
   <!-- Generates Info.plist for a hand-packaged macOS .app bundle, when building for macOS. -->
