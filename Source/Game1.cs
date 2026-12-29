@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System.Reflection.Metadata;
+using Microsoft.Xna.Framework.Input.Touch;
 
 namespace Chess;
 
@@ -34,6 +35,7 @@ public class Game1 : Game
     private int promotingPos = -1;
     private MouseState _previousMouse;
     private MouseState _currentMouse;
+    private bool usingTouchPanel;
     private const int TileSize = 120; // 640x640 total board
     private Move[] validMoves = [];
     public readonly Dictionary<PieceType,int> PieceToSpriteSheet = new()
@@ -100,13 +102,31 @@ public class Game1 : Game
 
         if (IsActive)
         {
+            usingTouchPanel = TouchPanel.GetCapabilities().IsConnected;
             _previousMouse = _currentMouse;
             _currentMouse = Mouse.GetState();
-            bool startedHolding = _previousMouse.LeftButton == ButtonState.Released &&
-                                  _currentMouse.LeftButton == ButtonState.Pressed;
-            bool stoppedHolding = _previousMouse.LeftButton == ButtonState.Pressed &&
-                                  _currentMouse.LeftButton == ButtonState.Released;
-            Point pos = _currentMouse.Position;
+            bool startedHolding = false;
+            bool stoppedHolding = false;
+            Point pos = Point.Zero;
+            if (usingTouchPanel)
+            {
+                TouchCollection touches = TouchPanel.GetState();
+                if (touches.Count > 0)
+                {
+                    TouchLocation touch = touches[0]; // Primary (first) finger
+                    startedHolding = touch.State == TouchLocationState.Pressed;
+                    stoppedHolding = touch.State == TouchLocationState.Released;
+                    pos = touch.Position.ToPoint();
+                }
+            }
+            else
+            {
+                startedHolding = _previousMouse.LeftButton == ButtonState.Released &&
+                                    _currentMouse.LeftButton == ButtonState.Pressed;
+                stoppedHolding = _previousMouse.LeftButton == ButtonState.Pressed &&
+                                    _currentMouse.LeftButton == ButtonState.Released;
+                pos = _currentMouse.Position;
+            }
             Point virtualPos = new((int)((pos.X-destX)/scale),(int)((pos.Y-destY)/scale));
             if (startedHolding)
             {          
@@ -216,8 +236,22 @@ public class Game1 : Game
         {
             Piece piece = (Piece)board.Square[heldPiecePos];
             Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * TileSize,piece.color == PieceColor.White ? 0 : TileSize,TileSize,TileSize);
-            Point mousePos = _currentMouse.Position;
-            Point virtualPos = new((int)((mousePos.X-destX)/scale),(int)((mousePos.Y-destY)/scale));
+            usingTouchPanel = TouchPanel.GetCapabilities().IsConnected;
+            Point pos = Point.Zero;
+            if (usingTouchPanel)
+            {
+                TouchCollection touches = TouchPanel.GetState();
+                if (touches.Count > 0)
+                {
+                    TouchLocation touch = touches[0]; // Primary (first) finger
+                    pos = touch.Position.ToPoint();
+                }
+            }
+            else
+            {
+                pos = _currentMouse.Position;
+            }
+            Point virtualPos = new((int)((pos.X-destX)/scale),(int)((pos.Y-destY)/scale));
             Rectangle boardRect = new(virtualPos.X - TileSize / 2, virtualPos.Y - TileSize / 2,TileSize,TileSize);
             _spriteBatch.Draw(_piecesSheet,boardRect,spriteSheetRect,Color.White);
         }
