@@ -28,6 +28,8 @@ public class Board
     public static (int file,int rank) PosToFileRank(int position) => (position % 8,position / 8);
 
     public static int FileRankToPos(int file, int rank) => 8 * rank + file;
+    
+    public static string PosToString(int position) => $"{(char)(PosToFile(position) + 'a')}{PosToRank(position)+1}";
 
     public static bool ValidFileRank(int file,int rank) => 0 <= file && file < 8 && 0 <= rank && rank < 8;
 
@@ -71,6 +73,9 @@ public class Board
                 break;
             case MoveType.EnPassant:
                 Square[move.endPos + color.BackwardSquare()] = null;
+                break;
+            case MoveType.Promotion:
+                Square[move.endPos] = new Piece(move.promotionPiece,color);
                 break;
         }
         if(move.moveType != MoveType.InitialPawn)

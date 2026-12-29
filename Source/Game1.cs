@@ -4,6 +4,7 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using System.Reflection.Metadata;
 
 namespace Chess;
 
@@ -14,6 +15,8 @@ public class Game1 : Game
     private RenderTarget2D _virtualTarget;
     private const int VirtualWidth = 1920;
     private const int VirtualHeight = 1200;
+    private const int boardTopLeftX = VirtualWidth / 2 - 480;
+    private const int boardTopLeftY = VirtualHeight / 2 - 480;
     private Viewport viewport;
     private float scale;
     private int destW;
@@ -24,8 +27,11 @@ public class Game1 : Game
     private Texture2D _circle;
     private Texture2D _outline;
     private Texture2D _piecesSheet;
+    private Color lightSquare = new(240, 217, 181);
+    private Color darkSquare = new(181, 136, 99);
     private Board board;
-    private int heldPiece = -1;
+    private int heldPiecePos = -1;
+    private int promotingPos = -1;
     private MouseState _previousMouse;
     private MouseState _currentMouse;
     private const int TileSize = 120; // 640x640 total board
@@ -100,47 +106,78 @@ public class Game1 : Game
                                   _currentMouse.LeftButton == ButtonState.Pressed;
             bool stoppedHolding = _previousMouse.LeftButton == ButtonState.Pressed &&
                                   _currentMouse.LeftButton == ButtonState.Released;
-            (int x,int y) boardTopLeft = (VirtualWidth / 2 - 480,VirtualHeight / 2 - 480);
             Point pos = _currentMouse.Position;
             Point virtualPos = new((int)((pos.X-destX)/scale),(int)((pos.Y-destY)/scale));
             if (startedHolding)
-            {
-                if(boardTopLeft.x <= virtualPos.X && virtualPos.X <= boardTopLeft.x + 8 * TileSize)
+            {          
+                if(PointToFileRank(virtualPos,out int file,out int rank))
                 {
-                    if(boardTopLeft.y <= virtualPos.Y && virtualPos.Y <= boardTopLeft.y + 8 * TileSize)
+                    int piecePos = Board.FileRankToPos(file,rank);
+                    if(promotingPos == -1)
                     {
-                        int file = (virtualPos.X - boardTopLeft.x) / TileSize;
-                        int rank = 7 - ((virtualPos.Y - boardTopLeft.y) / TileSize);
-                        int piecePos = Board.FileRankToPos(file,rank);
                         if (!board.SquareIsFree(piecePos))
                         {
                             if(board.Square[piecePos]?.color == board.turnColor)
                             {
-                                heldPiece = piecePos;
-                                validMoves = Move.GetMovesForPiece(board,heldPiece);
+                                heldPiecePos = piecePos;
+                                validMoves = Move.GetMovesForPiece(board,heldPiecePos);
                             }
                         }
+                    }
+                    else
+                    {
+                        //Promotion
+                        if(file == Board.PosToFile(promotingPos))
+                        {
+                            int rankDiff = Math.Abs(Board.PosToRank(promotingPos) - rank);
+                            var promotionPiece = rankDiff switch
+                            {
+                                //Queen promotion
+                                0 => PieceType.Queen,
+                                //Rook promotion
+                                1 => PieceType.Rook,
+                                //Knight promotion
+                                2 => PieceType.Knight,
+                                //Bishop promotion
+                                3 => PieceType.Bishop,
+                                _ => PieceType.Pawn,
+                            };
+                            if (promotionPiece != PieceType.Pawn)
+                            {
+                                Move move = validMoves.First(move => move.endPos == promotingPos && move.promotionPiece == promotionPiece);
+                                board.MakeMove(move);
+                            }
+                        }
+                        promotingPos = -1;
+                        heldPiecePos = -1;
+                        validMoves = [];
                     }
                 }
             }
             if (stoppedHolding)
             {                
-                if(boardTopLeft.x <= virtualPos.X && virtualPos.X <= boardTopLeft.x + 8 * TileSize)
+                if(PointToFileRank(virtualPos,out int file,out int rank))
                 {
-                    if(boardTopLeft.y <= virtualPos.Y && virtualPos.Y <= boardTopLeft.y + 8 * TileSize)
-                    {
-                        int file = (virtualPos.X - boardTopLeft.x) / TileSize;
-                        int rank = 7 - ((virtualPos.Y - boardTopLeft.y) / TileSize);
-                        int piecePos = Board.FileRankToPos(file,rank);
-                        //Make a move
-                        if (validMoves.Any(move => move.endPos == piecePos)){
-                            Move move = validMoves.First(move => move.endPos == piecePos);
+                    int piecePos = Board.FileRankToPos(file,rank);
+                    //Make a move
+                    if (validMoves.Any(move => move.endPos == piecePos)){
+                        Move move = validMoves.First(move => move.endPos == piecePos);
+                        if(move.moveType != MoveType.Promotion)
+                        {
                             board.MakeMove(move);
+                        }
+                        else
+                        {
+                            //Promotion
+                            promotingPos = move.endPos;
                         }
                     }
                 }
-                heldPiece = -1;
-                validMoves = [];
+                if(promotingPos == -1)
+                {
+                    heldPiecePos = -1;
+                    validMoves = [];
+                }
             }
         }
 
@@ -153,45 +190,49 @@ public class Game1 : Game
         GraphicsDevice.Clear(Color.Gray);
         _spriteBatch.Begin();
 
-        Color lightSquare = new(240, 217, 181);
-        Color darkSquare = new(181, 136, 99);
-        (int x,int y) boardTopLeft = (VirtualWidth / 2 - 480,VirtualHeight / 2 - 480);
-
         for (int rank = 0; rank < 8; rank++)
         {
             for (int file = 0; file < 8; file++)
             {
                 bool isLight = (rank + file) % 2 == 0;
-                Rectangle boardRect = new(file * TileSize + boardTopLeft.x, (7 - rank) * TileSize + boardTopLeft.y, TileSize, TileSize);
-                //Draw square
-                _spriteBatch.Draw(_pixel, boardRect, isLight ? lightSquare : darkSquare);
+                DrawBoard(_pixel,file,rank,isLight ? lightSquare : darkSquare);
                 //Draw piece on square
                 int pos = Board.FileRankToPos(file,rank);
-                if (pos == heldPiece)
+                if (pos == heldPiecePos)
                 {
                     continue;
                 }
                 if (!board.SquareIsFree(pos))
                 {
                     Piece piece = (Piece)board.Square[pos];
-                    Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * TileSize,piece.color == PieceColor.White ? 0 : TileSize,TileSize,TileSize);
-                    boardRect = new(file * TileSize + boardTopLeft.x, (7 - rank) * TileSize + boardTopLeft.y,TileSize,TileSize);
-                    _spriteBatch.Draw(_piecesSheet,boardRect,spriteSheetRect,Color.White);
+                    DrawBoardPiece(piece,file,rank,Color.White);
                 }
                 if (validMoves.Any(move => move.endPos == pos)){
-                    Rectangle rect = new(file * TileSize + boardTopLeft.x, (7 - rank) * TileSize + boardTopLeft.y,TileSize,TileSize);
-                    _spriteBatch.Draw(board.SquareIsFree(pos) ? _circle : _outline,rect,Color.Green * 0.5f);
+                    DrawBoard(board.SquareIsFree(pos) ? _circle : _outline,file,rank,Color.Green * 0.5f);
                 }
             }
         }
-        if(heldPiece != -1)
+        if(heldPiecePos != -1 && promotingPos == -1)
         {
-            Piece piece = (Piece)board.Square[heldPiece];
+            Piece piece = (Piece)board.Square[heldPiecePos];
             Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * TileSize,piece.color == PieceColor.White ? 0 : TileSize,TileSize,TileSize);
             Point mousePos = _currentMouse.Position;
             Point virtualPos = new((int)((mousePos.X-destX)/scale),(int)((mousePos.Y-destY)/scale));
             Rectangle boardRect = new(virtualPos.X - TileSize / 2, virtualPos.Y - TileSize / 2,TileSize,TileSize);
             _spriteBatch.Draw(_piecesSheet,boardRect,spriteSheetRect,Color.White);
+        }
+        if(promotingPos != -1)
+        {
+            var (file,rank) = Board.PosToFileRank(promotingPos);
+            int direction = board.turnColor == PieceColor.White ? -1 : 1;
+            DrawBoard(_pixel,file,rank,Color.White);
+            DrawBoardPiece(new(PieceType.Queen,board.turnColor),file,rank,Color.White);
+            DrawBoard(_pixel,file,rank + direction,Color.White);
+            DrawBoardPiece(new(PieceType.Rook,board.turnColor),file,rank + direction,Color.White);
+            DrawBoard(_pixel,file,rank + 2 * direction,Color.White);
+            DrawBoardPiece(new(PieceType.Knight,board.turnColor),file,rank + 2 * direction,Color.White);
+            DrawBoard(_pixel,file,rank + 3 * direction,Color.White);
+            DrawBoardPiece(new(PieceType.Bishop,board.turnColor),file,rank + 3 * direction,Color.White);
         }
         _spriteBatch.End();
 
@@ -202,5 +243,35 @@ public class Game1 : Game
         _spriteBatch.Draw(_virtualTarget, new Rectangle(destX, destY, destW, destH), Color.White);
         _spriteBatch.End();
         base.Draw(gameTime);
+    }
+
+    private void DrawBoard(Texture2D texture,int file,int rank,Color color)
+    {
+        Rectangle boardRect = new(file * TileSize + boardTopLeftX, (7 - rank) * TileSize + boardTopLeftY, TileSize, TileSize);
+        //Draw square
+        _spriteBatch.Draw(texture, boardRect, color);
+    }
+
+    private void DrawBoardPiece(Piece piece,int file,int rank,Color color)
+    {
+        Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * TileSize,piece.color == PieceColor.White ? 0 : TileSize,TileSize,TileSize);
+        Rectangle boardRect = new(file * TileSize + boardTopLeftX, (7 - rank) * TileSize + boardTopLeftY, TileSize, TileSize);
+        //Draw square
+        _spriteBatch.Draw(_piecesSheet, boardRect, spriteSheetRect, color);
+    }
+
+    private bool PointToFileRank(Point point,out int file,out int rank)
+    {           
+        if(boardTopLeftX <= point.X && point.X <= boardTopLeftX + 8 * TileSize)
+        {
+            if(boardTopLeftY <= point.Y && point.Y <= boardTopLeftY + 8 * TileSize)
+            {
+                file = (point.X - boardTopLeftX) / TileSize;
+                rank = 7 - ((point.Y - boardTopLeftY) / TileSize);
+                return true;
+            }
+        }
+        file = -1;rank = -1;
+        return false;
     }
 }

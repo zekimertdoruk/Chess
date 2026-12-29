@@ -21,12 +21,14 @@ public readonly record struct Move
     public readonly int startPos;
     public readonly int endPos;
     public readonly MoveType moveType;
+    public readonly PieceType promotionPiece;
 
-    private Move(int startPos,int endPos,MoveType moveType = MoveType.Basic)
+    private Move(int startPos,int endPos,MoveType moveType = MoveType.Basic,PieceType promotionPiece = PieceType.Pawn)
     {
         this.startPos = startPos;
         this.endPos = endPos;
         this.moveType = moveType;
+        this.promotionPiece = promotionPiece;
     }
 
     /// <summary>
@@ -98,37 +100,63 @@ public readonly record struct Move
 
         var (file,rank) = Board.PosToFileRank(position);
         int direction = pieceColor.ForwardSquare();
+        bool lastRank = Board.PosToRank(position + direction) == pieceColor.Opposite().HomeRank();
         if (board.SquareIsFree(position + direction))
         {
-            moves[count++] = new Move(position,position + direction);
-            bool firstMove = pieceColor == PieceColor.White ? rank == 1 : rank == 6;
-            if (firstMove && board.SquareIsFree(position + 2*direction))
+            if(lastRank)
             {
-                moves[count++] = new Move(position,position + 2*direction,MoveType.InitialPawn);
+                AddPromotionMoves(moves,ref count,position,position + direction);
             }
-        }
-        if (file != 0 && board.SquareHasColorPiece(position + direction - 1, pieceColor.Opposite()))
-        {
-            moves[count++] = new Move(position,position + direction - 1);
+            else
+            {
+                moves[count++] = new Move(position,position + direction);
+                bool firstMove = pieceColor == PieceColor.White ? rank == 1 : rank == 6;
+                if (firstMove && board.SquareIsFree(position + 2*direction))
+                {
+                    moves[count++] = new Move(position,position + 2*direction,MoveType.InitialPawn);
+                }   
+            }
         }
         if (file != 0 && position + direction - 1 == board.EnPassantSquare)
         {
             moves[count++] = new Move(position,position + direction - 1, MoveType.EnPassant);
         }
-        if (file != 7 && board.SquareHasColorPiece(position + direction + 1, pieceColor.Opposite()))
-        {
-            moves[count++] = new Move(position,position + direction + 1);
-        }
         if (file != 7 && position + direction + 1 == board.EnPassantSquare)
         {
             moves[count++] = new Move(position,position + direction + 1, MoveType.EnPassant);
         }
-        if(Board.PosToRank(position + direction) == pieceColor.Opposite().HomeRank())
-        {//Promoting pawn
-            throw new NotImplementedException("Promotion is not implemented");
+        if (file != 0 && board.SquareHasColorPiece(position + direction - 1, pieceColor.Opposite()))
+        {
+            if(lastRank)
+            {
+                AddPromotionMoves(moves,ref count,position,position + direction - 1);
+            }
+            else
+            {
+                moves[count++] = new Move(position,position + direction - 1);
+            }
+        }
+        if (file != 7 && board.SquareHasColorPiece(position + direction + 1, pieceColor.Opposite()))
+        {
+            if(lastRank)
+            {
+                AddPromotionMoves(moves,ref count,position,position + direction + 1);
+            }
+            else
+            {
+                moves[count++] = new Move(position,position + direction + 1);
+            }
         }
         Array.Resize(ref moves,count);
         return moves;
+    }
+
+    private static void AddPromotionMoves(Move[] moves, ref int count, int position, int destination)
+    {
+        moves[count++] = new Move(position,destination,MoveType.Promotion,PieceType.Queen);
+        moves[count++] = new Move(position,destination,MoveType.Promotion,PieceType.Rook);
+        moves[count++] = new Move(position,destination,MoveType.Promotion,PieceType.Knight);
+        moves[count++] = new Move(position,destination,MoveType.Promotion,PieceType.Bishop);
     }
 
     private static Move[] GetMovesForKing(Board board, int position, PieceColor pieceColor)
@@ -223,5 +251,10 @@ public readonly record struct Move
         }
         Array.Resize(ref moves,count);
         return moves;
+    }
+
+    public override string ToString()
+    {
+        return $"{Board.PosToString(startPos)} -> {Board.PosToString(endPos)}, moveType = {moveType}" + (promotionPiece == PieceType.Pawn ? "" : promotionPiece);
     }
 }
