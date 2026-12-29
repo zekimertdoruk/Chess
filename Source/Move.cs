@@ -4,21 +4,29 @@ using System.Collections.Generic;
 
 namespace Chess;
 
+public enum MoveType:byte
+{
+    Basic,
+    KingsideCastle,
+    QueensideCastle,
+    InitialPawn,
+    InitialKing,//TODO
+    InitialRook,//TODO
+    EnPassant,
+    Promotion,
+}
+
 public readonly record struct Move
 {
     public readonly int startPos;
     public readonly int endPos;
-    public readonly bool KingsideCastleMove;
-    public readonly bool QueensideCastleMove;
-    public readonly bool InitialPawnMove;
+    public readonly MoveType moveType;
 
-    private Move(int startPos,int endPos,bool KingsideCastleMove = false,bool QueensideCastleMove = false,bool InitialPawnMove = false)
+    private Move(int startPos,int endPos,MoveType moveType = MoveType.Basic)
     {
         this.startPos = startPos;
         this.endPos = endPos;
-        this.KingsideCastleMove = KingsideCastleMove;
-        this.QueensideCastleMove = QueensideCastleMove;
-        this.InitialPawnMove = InitialPawnMove;
+        this.moveType = moveType;
     }
 
     /// <summary>
@@ -89,25 +97,33 @@ public readonly record struct Move
         int count = 0;
 
         var (file,rank) = Board.PosToFileRank(position);
-        int direction = pieceColor == PieceColor.White ? 8 : -8;
+        int direction = pieceColor.ForwardSquare();
         if (board.SquareIsFree(position + direction))
         {
             moves[count++] = new Move(position,position + direction);
             bool firstMove = pieceColor == PieceColor.White ? rank == 1 : rank == 6;
             if (firstMove && board.SquareIsFree(position + 2*direction))
             {
-                moves[count++] = new Move(position,position + 2*direction,InitialPawnMove:true);
+                moves[count++] = new Move(position,position + 2*direction,MoveType.InitialPawn);
             }
         }
         if (file != 0 && board.SquareHasColorPiece(position + direction - 1, pieceColor.Opposite()))
         {
             moves[count++] = new Move(position,position + direction - 1);
         }
+        if (file != 0 && position + direction - 1 == board.EnPassantSquare)
+        {
+            moves[count++] = new Move(position,position + direction - 1, MoveType.EnPassant);
+        }
         if (file != 7 && board.SquareHasColorPiece(position + direction + 1, pieceColor.Opposite()))
         {
             moves[count++] = new Move(position,position + direction + 1);
         }
-        if(position + direction < 8 || position + direction >= 72)
+        if (file != 7 && position + direction + 1 == board.EnPassantSquare)
+        {
+            moves[count++] = new Move(position,position + direction + 1, MoveType.EnPassant);
+        }
+        if(Board.PosToRank(position + direction) == pieceColor.Opposite().HomeRank())
         {//Promoting pawn
             throw new NotImplementedException("Promotion is not implemented");
         }
@@ -135,14 +151,14 @@ public readonly record struct Move
         {
             if (TryCastle([1, 2]))
             {
-                moves[count++] = new Move(position,position + 2,KingsideCastleMove:true);
+                moves[count++] = new Move(position,position + 2,MoveType.KingsideCastle);
             }
         }
         if((castlingAvailability & CastlingAvailability.Queenside) == CastlingAvailability.Queenside)
         {
             if (TryCastle([-1, -2, -3]))
             {
-                moves[count++] = new Move(position,position - 2,QueensideCastleMove:true);
+                moves[count++] = new Move(position,position - 2,MoveType.QueensideCastle);
             }
         }
         Array.Resize(ref moves,count);

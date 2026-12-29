@@ -19,6 +19,7 @@ public class Board
     public Piece?[] Square;
     public PieceColor turnColor = PieceColor.White;
     public Dictionary<PieceColor,CastlingAvailability> CastlingAvailabilityDict;
+    public int EnPassantSquare;
 
     public static int PosToFile(int position) => position % 8;
 
@@ -53,17 +54,28 @@ public class Board
         PieceColor color = piece.color;
         Square[move.endPos] = Square[move.startPos];
         Square[move.startPos] = null;
-        if (move.KingsideCastleMove)
+        switch (move.moveType)
         {
-            Square[move.endPos+1] = null;
-            Square[move.endPos-1] = new Piece(PieceType.Rook,color);
-            CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
+            case MoveType.KingsideCastle:
+                Square[move.endPos+1] = null;
+                Square[move.endPos-1] = new Piece(PieceType.Rook,color);
+                CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
+                break;
+            case MoveType.QueensideCastle:
+                Square[move.endPos-2] = null;
+                Square[move.endPos+1] = new Piece(PieceType.Rook,color);
+                CastlingAvailabilityDict[color] &= ~CastlingAvailability.Queenside;
+                break;
+            case MoveType.InitialPawn:
+                EnPassantSquare = move.endPos + color.BackwardSquare();
+                break;
+            case MoveType.EnPassant:
+                Square[move.endPos + color.BackwardSquare()] = null;
+                break;
         }
-        if (move.QueensideCastleMove)
+        if(move.moveType != MoveType.InitialPawn)
         {
-            Square[move.endPos-2] = null;
-            Square[move.endPos+1] = new Piece(PieceType.Rook,color);
-            CastlingAvailabilityDict[color] &= ~CastlingAvailability.Queenside;
+            EnPassantSquare = -1;
         }
         if (pieceType == PieceType.King)
         {
@@ -73,11 +85,11 @@ public class Board
         if (pieceType == PieceType.Rook)
         {
             var (file,rank) = PosToFileRank(move.startPos);
-            if(file == 0 && rank == (color == PieceColor.White ? 0 : 7))
+            if(file == 0 && rank == color.HomeRank())
             {
                 CastlingAvailabilityDict[color] &= ~CastlingAvailability.Queenside;
             }
-            if(file == 7 && rank == (color == PieceColor.White ? 0 : 7))
+            if(file == 7 && rank == color.HomeRank())
             {
                 CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
             }
@@ -121,11 +133,13 @@ public class Board
             "b" => PieceColor.Black,
             _ => throw new ArgumentException("Invalid FEN string"),
         };
-        //Castling
+        //Castling TODO
         CastlingAvailabilityDict = new(){
             [PieceColor.White] = CastlingAvailability.Both,
             [PieceColor.Black] = CastlingAvailability.Both,
         };
+        //En passant TODO
+        EnPassantSquare = -1;
     }
 
     private void ParseBoardFEN(string FENstring)

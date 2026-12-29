@@ -21,10 +21,13 @@ public enum PieceColor : byte
 
 public static class ColorExtension{
 
-    public static PieceColor Opposite(this PieceColor color)
-    {
-        return color == PieceColor.White ? PieceColor.Black : PieceColor.White;
-    }
+    public static PieceColor Opposite(this PieceColor color) => color == PieceColor.White ? PieceColor.Black : PieceColor.White;
+
+    public static int ForwardSquare(this PieceColor color) => color == PieceColor.White ? 8 : -8;
+
+    public static int BackwardSquare(this PieceColor color) => color == PieceColor.White ? -8 : 8;
+
+    public static int HomeRank(this PieceColor color) => color == PieceColor.White ? 0 : 7;
 
     public static string Stringify(this PieceColor color)
     {
