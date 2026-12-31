@@ -1,6 +1,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 
 namespace Chess;
@@ -50,7 +51,7 @@ public class Board
     public void MakeMove(Move move)
     {
         //Use if it is known that move is a valid move
-        //Needs modification when en passant,checks,promotion are implemented
+        //Needs modification when checks are implemented
         Piece piece = (Piece)Square[move.startPos];
         PieceType pieceType = piece.pieceType;
         PieceColor color = piece.color;
@@ -82,11 +83,13 @@ public class Board
         {
             EnPassantSquare = -1;
         }
+        // Revoke castling rights if moved king
         if (pieceType == PieceType.King)
         {
             CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
             CastlingAvailabilityDict[color] &= ~CastlingAvailability.Queenside;
         }
+        // Revoke castling rights if moved rook
         if (pieceType == PieceType.Rook)
         {
             var (file,rank) = PosToFileRank(move.startPos);
@@ -98,6 +101,16 @@ public class Board
             {
                 CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
             }
+        }
+        // Revoke opponent castling rights if taken rook
+        var (endFile,endRank) = PosToFileRank(move.endPos);
+        if (endFile == 0 && endRank == color.Opposite().HomeRank())
+        {
+            CastlingAvailabilityDict[color.Opposite()] &= ~CastlingAvailability.Queenside;
+        }
+        if (endFile == 7 && endRank == color.Opposite().HomeRank())
+        {
+            CastlingAvailabilityDict[color.Opposite()] &= ~CastlingAvailability.Kingside;
         }
         turnColor = turnColor.Opposite();
     }
