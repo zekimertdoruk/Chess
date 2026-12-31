@@ -1,6 +1,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Chess;
 
@@ -51,11 +52,11 @@ public readonly record struct Move
 
     private static readonly (int file,int rank)[] KnightDirections = [(1,2),(-1,2),(2,1),(2,-1),(-2,1),(-2,-1),(1,-2),(-1,-2)];
 
-    public static (int[] attackingPieces,int[] pinnedPieces) GetAttacksAndPins(Board board,int kingPosition, PieceColor byColor)
+    public static (int[][] attackingPieces,(int pinnedPiece,int[] pinSquares)[] pinnedPieces) GetAttacksAndPins(Board board,int kingPosition, PieceColor byColor)
     {
-        int[] attackingPieces = new int[16];
+        int[][] attackingPieces = new int[8][];
         int attackingCount = 0;
-        int[] pinnedPieces = new int[16];
+        (int pinnedPiece,int[] pinSquares)[] pinnedPieces = new (int pinnedPiece,int[] pinSquares)[8];
         int pinnedCount = 0;
         var (file,rank) = Board.PosToFileRank(kingPosition);
 
@@ -65,21 +66,21 @@ public readonly record struct Move
             var (attackFile,attackRank) = (file + dirFile,rank + dirRank);
             if(!Board.ValidFileRank(attackFile,attackRank)){continue;}
             int attackPosition = Board.FileRankToPos(attackFile,attackRank);
-            if (board.SquareHasColorPiece(attackPosition,byColor) && board.Square[attackPosition]?.pieceType == PieceType.Knight)
+            if (board.SquareHasPiece(attackPosition,new(PieceType.Knight,byColor)))
             {
-                attackingPieces[attackingCount++] = attackPosition;
+                attackingPieces[attackingCount++] = [attackPosition];
             }
         }
 
         // 2. Pawn capture offsets (relative to byColor)
         int direction = byColor.BackwardSquare();
-        if (file != 0 && board.SquareHasColorPiece(kingPosition + direction + 1, byColor))
+        if (file != 0 && board.SquareHasPiece(kingPosition + direction + 1, new(PieceType.Pawn,byColor)))
         {
-            attackingPieces[attackingCount++] = kingPosition + direction + 1;
+            attackingPieces[attackingCount++] = [kingPosition + direction + 1];
         }
-        if (file != 7 && board.SquareHasColorPiece(kingPosition + direction - 1, byColor))
+        if (file != 7 && board.SquareHasPiece(kingPosition + direction - 1, new(PieceType.Pawn,byColor)))
         {
-            attackingPieces[attackingCount++] = kingPosition + direction - 1;
+            attackingPieces[attackingCount++] = [kingPosition + direction - 1];
         }
 
         // 3. King adjacent offsets
@@ -88,117 +89,71 @@ public readonly record struct Move
             var (attackFile,attackRank) = (file + dirFile,rank + dirRank);
             if(!Board.ValidFileRank(attackFile,attackRank)){continue;}
             int attackPosition = Board.FileRankToPos(attackFile,attackRank);
-            if (board.SquareHasColorPiece(attackPosition,byColor) && board.Square[attackPosition]?.pieceType == PieceType.King)
+            if (board.SquareHasPiece(attackPosition,new(PieceType.King,byColor)))
             {
-                attackingPieces[attackingCount++] = attackPosition;
+                attackingPieces[attackingCount++] = [attackPosition];
             }
         }
 
         // 4. Orthogonal rays (Rook/Queen)
-        foreach(var (dirFile,dirRank) in DirectionalPieceDirections[PieceType.Rook])
-        {
-            var (attackFile,attackRank) = Board.PosToFileRank(kingPosition);
-            while(Board.ValidFileRank(attackFile + dirFile,attackRank + dirRank))
-            {
-                (attackFile,attackRank) = (attackFile + dirFile,attackRank + dirRank);
-                int attackPosition = Board.FileRankToPos(attackFile,attackRank);
-                if (board.SquareHasColorPiece(attackPosition,byColor))
-                {
-                    switch (board.Square[attackPosition]?.pieceType)
-                    {
-                        case PieceType.Queen or PieceType.Rook:
-                            attackingPieces[attackingCount++] = attackPosition;
-                            break;
-                        default:
-                            break;
+        GetDirectionalAttacks(PieceType.Rook);
 
-                    }
-                    break;
-                }
-                if (board.SquareHasColorPiece(attackPosition,byColor.Opposite()))
-                {
-                    //Check for pin
-                    int pinPosition = attackPosition;
-                    while(Board.ValidFileRank(attackFile + dirFile,attackRank + dirRank))
-                    {
-                        (attackFile,attackRank) = (attackFile + dirFile,attackRank + dirRank);
-                        int pinnerPosition = Board.FileRankToPos(attackFile,attackRank);                
-                        if (board.SquareHasColorPiece(pinnerPosition,byColor))
-                        {
-                            switch (board.Square[pinnerPosition]?.pieceType)
-                            {
-                                case PieceType.Queen or PieceType.Rook:
-                                    pinnedPieces[pinnedCount++] = pinPosition;
-                                    break;
-                                default:
-                                    break;
-
-                            }
-                            break;
-                        }
-                        if (!board.SquareIsFree(pinnerPosition))
-                        {
-                            break;
-                        }
-                    }
-                    break;
-                }
-            }
-        }
         // 5. Diagonal rays (Bishop/Queen)
-        foreach(var (dirFile,dirRank) in DirectionalPieceDirections[PieceType.Bishop])
-        {
-            var (attackFile,attackRank) = Board.PosToFileRank(kingPosition);
-            while(Board.ValidFileRank(attackFile + dirFile,attackRank + dirRank))
-            {
-                (attackFile,attackRank) = (attackFile + dirFile,attackRank + dirRank);
-                int attackPosition = Board.FileRankToPos(attackFile,attackRank);
-                if (board.SquareHasColorPiece(attackPosition,byColor))
-                {
-                    switch (board.Square[attackPosition]?.pieceType)
-                    {
-                        case PieceType.Queen or PieceType.Bishop:
-                            attackingPieces[attackingCount++] = attackPosition;
-                            break;
-                        default:
-                            break;
+        GetDirectionalAttacks(PieceType.Bishop);
 
-                    }
-                    break;
-                }
-                if (board.SquareHasColorPiece(attackPosition,byColor.Opposite()))
-                {
-                    //Check for pin
-                    int pinPosition = attackPosition;
-                    while(Board.ValidFileRank(attackFile + dirFile,attackRank + dirRank))
-                    {
-                        (attackFile,attackRank) = (attackFile + dirFile,attackRank + dirRank);
-                        int pinnerPosition = Board.FileRankToPos(attackFile,attackRank);                
-                        if (board.SquareHasColorPiece(pinnerPosition,byColor))
-                        {
-                            switch (board.Square[pinnerPosition]?.pieceType)
-                            {
-                                case PieceType.Queen or PieceType.Bishop:
-                                    pinnedPieces[pinnedCount++] = pinPosition;
-                                    break;
-                                default:
-                                    break;
-
-                            }
-                            break;
-                        }
-                        if (!board.SquareIsFree(pinnerPosition))
-                        {
-                            break;
-                        }
-                    }
-                    break;
-                }
-            }
-        }
         Array.Resize(ref attackingPieces,attackingCount);
         Array.Resize(ref pinnedPieces,pinnedCount);
         return (attackingPieces,pinnedPieces);
+
+        void GetDirectionalAttacks(PieceType pieceType)
+        {
+            foreach(var (dirFile,dirRank) in DirectionalPieceDirections[pieceType])
+            {
+                var (attackFile,attackRank) = Board.PosToFileRank(kingPosition);
+                List<int> attackSquares = new(8);
+                while(Board.ValidFileRank(attackFile + dirFile,attackRank + dirRank))
+                {
+                    (attackFile,attackRank) = (attackFile + dirFile,attackRank + dirRank);
+                    int attackPosition = Board.FileRankToPos(attackFile,attackRank);
+                    attackSquares.Add(attackPosition);
+                    if (board.SquareHasColorPiece(attackPosition,byColor))
+                    {
+                        PieceType attackingPieceType = (PieceType)board.Square[attackPosition]?.pieceType;
+                        if(attackingPieceType == PieceType.Queen || attackingPieceType == pieceType)
+                        {
+                            attackingPieces[attackingCount++] = [.. attackSquares];
+                        }
+                        break;
+                    }
+                    if (board.SquareHasColorPiece(attackPosition,byColor.Opposite()))
+                    {
+                        //Check for pin
+                        int pinPosition = attackPosition;
+                        attackSquares.Remove(pinPosition);
+                        while(Board.ValidFileRank(attackFile + dirFile,attackRank + dirRank))
+                        {
+                            (attackFile,attackRank) = (attackFile + dirFile,attackRank + dirRank);
+                            int pinnerPosition = Board.FileRankToPos(attackFile,attackRank);
+                            attackSquares.Add(pinnerPosition);
+                            if (board.SquareHasColorPiece(pinnerPosition,byColor))
+                            {
+                                PieceType attackingPieceType = (PieceType)board.Square[pinnerPosition]?.pieceType;
+                                if(attackingPieceType == PieceType.Queen || attackingPieceType == pieceType)
+                                {
+                                    pinnedPieces[pinnedCount++] = (pinPosition,[.. attackSquares]);
+                                }
+                                break;
+                            }
+                            if (!board.SquareIsFree(pinnerPosition))
+                            {
+                                break;
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
     }
 
     public static bool SquareIsAttacked(Board board,int position, PieceColor byColor)
@@ -229,22 +184,55 @@ public readonly record struct Move
 
     public static Move[] GetMovesForPiece(Board board,int position)
     {
-        Piece? nullpiece = board.Square[position];
-        if(nullpiece is Piece piece)
+        if(board.Square[position] is null)
         {
-            switch (piece.pieceType)
+            return [];
+        }
+        Piece piece = (Piece)board.Square[position];
+        if(board.CheckingPieces.Length > 1)
+        {
+            if(piece.pieceType != PieceType.King)
             {
-                case PieceType.Pawn:
-                    return GetMovesForPawn(board,position,piece.color);
-                case PieceType.King:
-                    return GetMovesForKing(board,position,piece.color, false);
-                case PieceType.Knight:
-                    return GetMovesForKnight(board,position,piece.color);
-                case PieceType.Bishop or PieceType.Rook or PieceType.Queen:
-                    return GetMovesForDirectionalPiece(board,position,piece);
+                //If there are multiple pieces checking the king,
+                //only the king can move
+                return [];
             }
         }
-        return [];
+        return piece.pieceType switch
+        {
+            PieceType.Pawn => GetMovesForPawn(board, position, piece.color),
+            PieceType.King => GetMovesForKing(board, position, piece.color, false),
+            PieceType.Knight => GetMovesForKnight(board, position, piece.color),
+            PieceType.Bishop or PieceType.Rook or PieceType.Queen => GetMovesForDirectionalPiece(board, position, piece),
+            _ => [],
+        };
+    }
+
+    private static bool FilterForChecksAndPins(Board board, Move move)
+    {
+        // If there is a check:
+        // Can only move to block the check or take the checking piece
+        // If pinned:
+        // Can only move along pin
+
+        // Previously checked if there were multiple attacking pieces
+        if(board.CheckingPieces.Length != 0)
+        {
+            int[] checkSquares = board.CheckingPieces.First();
+            if (!checkSquares.Contains(move.endPos))
+            {
+                return false;
+            }
+        }
+        if(board.PinnedPieces.Any(pin => pin.PinnedPiece == move.startPos))
+        {
+            int[] pinSquares = board.PinnedPieces.First(pin => pin.PinnedPiece == move.startPos).PinSquares;
+            if (!pinSquares.Contains(move.endPos))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Move[] GetMovesForPawn(Board board, int position, PieceColor pieceColor)
@@ -282,7 +270,7 @@ public readonly record struct Move
             moves[count++] = new Move(position,position + direction + 1, MoveType.EnPassant);
         }
         Array.Resize(ref moves,count);
-        return moves;
+        return [.. moves.Where(move => FilterForChecksAndPins(board,move))];
 
         void AddMoves(int position, int destination)
         {
@@ -370,7 +358,7 @@ public readonly record struct Move
             }
         }
         Array.Resize(ref moves,count);
-        return moves;
+        return [.. moves.Where(move => FilterForChecksAndPins(board,move))];
     }
 
     private static Move[] GetMovesForDirectionalPiece(Board board,int position,Piece piece)
@@ -399,7 +387,7 @@ public readonly record struct Move
             }
         }
         Array.Resize(ref moves,count);
-        return moves;
+        return [.. moves.Where(move => FilterForChecksAndPins(board,move))];
     }
 
     public override string ToString()

@@ -20,6 +20,21 @@ public class Board
     public Piece?[] Square;
     public PieceColor turnColor = PieceColor.White;
     public Dictionary<PieceColor,CastlingAvailability> CastlingAvailabilityDict;
+    public Dictionary<PieceColor,int> KingPositions;
+    private int[][] _checkingPieces = null;
+    private (int,int[])[] _pinnedPieces = null;
+    public int[][] CheckingPieces {get {
+        if(_checkingPieces is null){
+            (_checkingPieces,_pinnedPieces) = Move.GetAttacksAndPins(this,KingPositions[turnColor],turnColor.Opposite());       
+        }
+        return _checkingPieces;
+        }}    
+    public (int PinnedPiece, int[] PinSquares)[] PinnedPieces {get {
+        if(_pinnedPieces is null){
+            (_checkingPieces,_pinnedPieces) = Move.GetAttacksAndPins(this,KingPositions[turnColor],turnColor.Opposite());       
+        }
+        return _pinnedPieces;
+        }}
     public int EnPassantSquare;
 
     public static int PosToFile(int position) => position % 8;
@@ -37,6 +52,8 @@ public class Board
     public bool SquareIsFree(int position) => Square[position] is null;
 
     public bool SquareHasColorPiece(int position,PieceColor color) => Square[position] is not null && Square[position]?.color == color;
+
+    public bool SquareHasPiece(int position,Piece piece) => Square[position] == piece;
 
     public bool TryMakeMove(Move move)
     {
@@ -88,6 +105,7 @@ public class Board
         {
             CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
             CastlingAvailabilityDict[color] &= ~CastlingAvailability.Queenside;
+            KingPositions[color] = move.endPos;
         }
         // Revoke castling rights if moved rook
         if (pieceType == PieceType.Rook)
@@ -113,6 +131,8 @@ public class Board
             CastlingAvailabilityDict[color.Opposite()] &= ~CastlingAvailability.Kingside;
         }
         turnColor = turnColor.Opposite();
+        // Get checks on the king and pinned pieces for the new board position
+        (_checkingPieces,_pinnedPieces) = Move.GetAttacksAndPins(this,KingPositions[turnColor],turnColor.Opposite());
     }
 
     public static bool TryParseSquare(string position,out int result)
@@ -158,6 +178,12 @@ public class Board
         };
         //En passant TODO
         EnPassantSquare = -1;
+        //King positions TODO
+        KingPositions = new()
+        {
+            [PieceColor.White] = 4,
+            [PieceColor.Black] = 60,
+        };
     }
 
     private void ParseBoardFEN(string FENstring)

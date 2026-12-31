@@ -89,7 +89,6 @@ public class Game1 : Game
         {
             // Mobile
             bool widthBigger = viewport.Width > viewport.Height;
-            Console.WriteLine(widthBigger);
             TileSize = 150;
             VirtualWidth = widthBigger ? 1920 : 1200;
             VirtualHeight = widthBigger ? 1200 : 1920;
@@ -213,8 +212,8 @@ public class Game1 : Game
                     board.MakeMove(move);
                     int whiteKing = Array.FindIndex(board.Square,sq => sq?.color == PieceColor.White && sq?.pieceType == PieceType.King);
                     var (a,b) = Move.GetAttacksAndPins(board,whiteKing,PieceColor.Black);
-                    if(a.Length != 0){Console.WriteLine(string.Join('\n',a));}
-                    if(b.Length != 0){Console.WriteLine(string.Join('\n',b));}
+                    if(a.Length != 0){Console.WriteLine("check: " + string.Join('\n',a[0]));}
+                    if(b.Length != 0){Console.WriteLine("pin: " + string.Join('\n',b[0]));}
                 }
                 else
                 {
