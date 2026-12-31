@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System.Reflection.Metadata;
 using Microsoft.Xna.Framework.Input.Touch;
+using System.IO;
 
 namespace Chess;
 
@@ -14,10 +15,10 @@ public class Game1 : Game
     private GraphicsDeviceManager _graphics;
     private SpriteBatch _spriteBatch;
     private RenderTarget2D _virtualTarget;
-    private const int VirtualWidth = 1920;
-    private const int VirtualHeight = 1200;
-    private int boardTopLeftX = VirtualWidth / 2 - 480;
-    private int boardTopLeftY = VirtualHeight / 2 - 480;
+    private int VirtualWidth = 1920;
+    private int VirtualHeight = 1200;
+    private int boardTopLeftX = 1920 / 2 - 480;
+    private int boardTopLeftY = 1200 / 2 - 480;
     private Viewport viewport;
     private float scale;
     private int destW;
@@ -84,18 +85,23 @@ public class Game1 : Game
     private void OnResize(object sender, EventArgs e)
     {
         viewport = GraphicsDevice.Viewport;
+        if (TouchPanel.GetCapabilities().IsConnected)
+        {
+            // Mobile
+            bool widthBigger = viewport.Width > viewport.Height;
+            Console.WriteLine(widthBigger);
+            TileSize = 150;
+            VirtualWidth = widthBigger ? 1920 : 1200;
+            VirtualHeight = widthBigger ? 1200 : 1920;
+            boardTopLeftX = widthBigger ? 360 : 0; // boardTopLeftX + 4*TileSize = viewport.Width / 2
+            boardTopLeftY = widthBigger ? 0 : 360; // boardTopLeftY + 4*TileSize = viewport.Heigth / 2
+            _virtualTarget = new RenderTarget2D(GraphicsDevice, VirtualWidth, VirtualHeight);
+        }
         scale = Math.Min((float)viewport.Width / VirtualWidth, (float)viewport.Height / VirtualHeight);
         destW = (int)(VirtualWidth * scale);
         destH = (int)(VirtualHeight * scale);
         destX = (viewport.Width - destW) / 2;
         destY = (viewport.Height - destH) / 2;
-        if (TouchPanel.GetCapabilities().IsConnected)
-        {
-            // Mobile
-            TileSize = 150;
-            boardTopLeftX = VirtualWidth / 2 - 4 * TileSize; // boardTopLeftX + 4*TileSize = viewport.Width / 2
-            boardTopLeftY = VirtualHeight / 2 - 4 * TileSize; // boardTopLeftY + 4*TileSize = viewport.Heigth / 2
-        }
     }
 
     protected override void Update(GameTime gameTime)
@@ -255,7 +261,7 @@ public class Game1 : Game
         if(heldPiecePos != -1 && promotingPos == -1)
         {
             Piece piece = (Piece)board.Square[heldPiecePos];
-            Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * TileSize,piece.color == PieceColor.White ? 0 : TileSize,TileSize,TileSize);
+            Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * 120,piece.color == PieceColor.White ? 0 : 120,120,120);
             usingTouchPanel = TouchPanel.GetCapabilities().IsConnected;
             Point pos = Point.Zero;
             if (usingTouchPanel)
