@@ -92,12 +92,10 @@ public class Game1 : Game
         if (TouchPanel.GetCapabilities().IsConnected)
         {
             // Mobile
-            int minWidthHeight = Math.Min(viewport.Width,viewport.Height);
-            TileSize = minWidthHeight / 8;
-            boardTopLeftX = viewport.Width / 2 - 4 * TileSize; // boardTopLeftX + 4*TileSize = viewport.Width / 2
-            boardTopLeftY = viewport.Height / 2 - 4 * TileSize; // boardTopLeftY + 4*TileSize = viewport.Heigth / 2
+            TileSize = 150;
+            boardTopLeftX = VirtualWidth / 2 - 4 * TileSize; // boardTopLeftX + 4*TileSize = viewport.Width / 2
+            boardTopLeftY = VirtualHeight / 2 - 4 * TileSize; // boardTopLeftY + 4*TileSize = viewport.Heigth / 2
         }
-
     }
 
     protected override void Update(GameTime gameTime)
@@ -311,7 +309,7 @@ public class Game1 : Game
 
     private void DrawBoardPiece(Piece piece,int file,int rank,Color color)
     {
-        Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * TileSize,piece.color == PieceColor.White ? 0 : TileSize,TileSize,TileSize);
+        Rectangle spriteSheetRect = new(PieceToSpriteSheet[piece.pieceType] * 120,piece.color == PieceColor.White ? 0 : 120,120,120);
         Rectangle boardRect = new(file * TileSize + boardTopLeftX, (7 - rank) * TileSize + boardTopLeftY, TileSize, TileSize);
         //Draw square
         _spriteBatch.Draw(_piecesSheet, boardRect, spriteSheetRect, color);
