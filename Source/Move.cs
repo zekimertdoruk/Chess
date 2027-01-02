@@ -23,7 +23,8 @@ public readonly record struct Move
     public readonly int endPos;
     public readonly MoveType moveType;
     public readonly PieceType promotionPiece;
-
+    
+    //Private constructor,only valid moves can be constructed for a given board
     private Move(int startPos,int endPos,MoveType moveType = MoveType.Basic,PieceType promotionPiece = PieceType.Pawn)
     {
         this.startPos = startPos;
@@ -308,7 +309,7 @@ public readonly record struct Move
             Array.Resize(ref moves,count);
             return moves;
         }
-        CastlingAvailability castlingAvailability = board.CastlingAvailabilityDict[pieceColor];
+        CastlingAvailability castlingAvailability = board.CastlingRights[pieceColor];
         if((castlingAvailability & CastlingAvailability.Kingside) == CastlingAvailability.Kingside)
         {
             if (TryCastle([1, 2]))

@@ -4,13 +4,11 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-using System.Reflection.Metadata;
 using Microsoft.Xna.Framework.Input.Touch;
-using System.IO;
 
-namespace Chess;
+namespace Chess.game;
 
-public class Game1 : Game
+public class ChessGame : Game
 {
     private GraphicsDeviceManager _graphics;
     private SpriteBatch _spriteBatch;
@@ -38,6 +36,8 @@ public class Game1 : Game
     private MouseState _currentMouse;
     private bool usingTouchPanel;
     private int TileSize = 120; // 640x640 total board
+    private Move lastMove;
+    private MoveInfo? lastMoveInfo;
     private Move[] validMoves = [];
     public readonly Dictionary<PieceType,int> PieceToSpriteSheet = new()
     {
@@ -49,7 +49,7 @@ public class Game1 : Game
         [PieceType.Queen] = 1,
     };
 
-    public Game1()
+    public ChessGame()
     {
         _graphics = new GraphicsDeviceManager(this);
         Content.RootDirectory = "Content";
@@ -117,6 +117,17 @@ public class Game1 : Game
             usingTouchPanel = TouchPanel.GetCapabilities().IsConnected;
             _previousMouse = _currentMouse;
             _currentMouse = Mouse.GetState();
+            KeyboardState keyboardState = Keyboard.GetState();
+
+            if (keyboardState.IsKeyDown(Keys.U))
+            {
+                if(lastMoveInfo is not null)
+                {   
+                    board.UnmakeMove(lastMove,(MoveInfo)lastMoveInfo);
+                    lastMoveInfo = null;
+                }
+            }
+
             bool startedHolding = false;
             bool stoppedHolding = false;
             Point pos = Point.Zero;
@@ -178,8 +189,8 @@ public class Game1 : Game
                     };
                     if (promotionPiece != PieceType.Pawn)
                     {
-                        Move move = validMoves.First(move => move.endPos == promotingPos && move.promotionPiece == promotionPiece);
-                        board.MakeMove(move);
+                        lastMove = validMoves.First(move => move.endPos == promotingPos && move.promotionPiece == promotionPiece);
+                        lastMoveInfo = board.MakeMove(lastMove);
                     }
                 }
                 promotingPos = -1;
@@ -206,19 +217,35 @@ public class Game1 : Game
             //Make a move
             if (validMoves.Any(move => move.endPos == piecePos))
             {
-                Move move = validMoves.First(move => move.endPos == piecePos);
-                if (move.moveType != MoveType.Promotion)
+                lastMove = validMoves.First(move => move.endPos == piecePos);
+                if (lastMove.moveType != MoveType.Promotion)
                 {
-                    board.MakeMove(move);
-                    int whiteKing = Array.FindIndex(board.Square,sq => sq?.color == PieceColor.White && sq?.pieceType == PieceType.King);
-                    var (a,b) = Move.GetAttacksAndPins(board,whiteKing,PieceColor.Black);
-                    if(a.Length != 0){Console.WriteLine("check: " + string.Join('\n',a[0]));}
-                    if(b.Length != 0){Console.WriteLine("pin: " + string.Join('\n',b[0]));}
+                    lastMoveInfo = board.MakeMove(lastMove);
+                    for(int i = 0;i < board.CheckingPieces.Length; i++)
+                    {
+                        Console.WriteLine("check: " + Board.PosToString(board.CheckingPieces[i].Last()));
+                    }
+                    for(int i = 0;i < board.PinnedPieces.Length; i++)
+                    {
+                        Console.WriteLine("pin: " + Board.PosToString(board.PinnedPieces[i].PinnedPiece));
+                    }
+                    switch (lastMoveInfo?.moveResult)
+                    {
+                        case MoveResult.WhiteVictory:
+                            Console.WriteLine("Checkmate by White");
+                            break;
+                        case MoveResult.BlackVictory:
+                            Console.WriteLine("Checkmate by Black");
+                            break;
+                        case MoveResult.Draw:
+                            Console.WriteLine("Draw");
+                            break;
+                    }
                 }
                 else
                 {
                     //Promotion
-                    promotingPos = move.endPos;
+                    promotingPos = lastMove.endPos;
                 }
             }
         }

@@ -1,7 +1,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
 
 namespace Chess;
@@ -15,26 +14,62 @@ public enum CastlingAvailability:byte
     Both = Queenside | Kingside,
 }
 
+public struct CastlingRights(CastlingRights castlingRights)
+{
+    private CastlingAvailability _white = castlingRights._white;
+    private CastlingAvailability _black = castlingRights._black;
+
+    public CastlingAvailability this[PieceColor color]
+    {
+        readonly get => color == PieceColor.White ? _white : _black;
+        set
+        {
+            if (color == PieceColor.White) _white = value;
+            else _black = value;
+        }
+    }
+}
+
+public enum MoveResult : byte
+{
+    None,
+    WhiteVictory,
+    BlackVictory,
+    Draw,
+}
+
+public record struct MoveInfo(Move move,MoveResult moveResult,PieceType? takenPieceType,int prevEnpassantSquare,CastlingRights prevCastlingRights)
+{
+    public Move move = move;
+    public MoveResult moveResult = moveResult;
+    public PieceType? takenPieceType = takenPieceType;
+    public int prevEnpassantSquare = prevEnpassantSquare;
+    public CastlingRights prevCastlingRights = prevCastlingRights;
+}
+
 public class Board
 {
     public Piece?[] Square;
     public PieceColor turnColor = PieceColor.White;
-    public Dictionary<PieceColor,CastlingAvailability> CastlingAvailabilityDict;
+    public CastlingRights CastlingRights;
     public Dictionary<PieceColor,int> KingPositions;
     private int[][] _checkingPieces = null;
     private (int,int[])[] _pinnedPieces = null;
-    public int[][] CheckingPieces {get {
-        if(_checkingPieces is null){
-            (_checkingPieces,_pinnedPieces) = Move.GetAttacksAndPins(this,KingPositions[turnColor],turnColor.Opposite());       
+    public int[][] CheckingPieces {
+        get {
+            if(_checkingPieces is null){
+                (_checkingPieces,_pinnedPieces) = Move.GetAttacksAndPins(this,KingPositions[turnColor],turnColor.Opposite());       
+            }
+            return _checkingPieces;
         }
-        return _checkingPieces;
-        }}    
+    }    
     public (int PinnedPiece, int[] PinSquares)[] PinnedPieces {get {
-        if(_pinnedPieces is null){
-            (_checkingPieces,_pinnedPieces) = Move.GetAttacksAndPins(this,KingPositions[turnColor],turnColor.Opposite());       
+            if(_pinnedPieces is null){
+                (_checkingPieces,_pinnedPieces) = Move.GetAttacksAndPins(this,KingPositions[turnColor],turnColor.Opposite());       
+            }
+            return _pinnedPieces;
         }
-        return _pinnedPieces;
-        }}
+    }
     public int EnPassantSquare;
 
     public static int PosToFile(int position) => position % 8;
@@ -44,8 +79,6 @@ public class Board
     public static (int file,int rank) PosToFileRank(int position) => (position % 8,position / 8);
 
     public static int FileRankToPos(int file, int rank) => 8 * rank + file;
-    
-    public static string PosToString(int position) => $"{(char)(PosToFile(position) + 'a')}{PosToRank(position)+1}";
 
     public static bool ValidFileRank(int file,int rank) => 0 <= file && file < 8 && 0 <= rank && rank < 8;
 
@@ -55,23 +88,28 @@ public class Board
 
     public bool SquareHasPiece(int position,Piece piece) => Square[position] == piece;
 
-    public bool TryMakeMove(Move move)
+    public static string PosToString(int position) => $"{(char)(PosToFile(position) + 'a')}{PosToRank(position)+1}";
+
+    public static int StringToPos(string str)
     {
-        if (Move.GetMoves(this).Contains(move))
+        if(str.Length != 2){return -1;}
+        int file = str[0] - 'a';
+        int rank = str[1] - '1';
+        if (ValidFileRank(file, rank))
         {
-            MakeMove(move);
-            return true;
+            return FileRankToPos(file,rank);
         }
-        return false;
+        else{return -1;}
     }
 
-    public void MakeMove(Move move)
+    public MoveInfo MakeMove(Move move)
     {
-        //Use if it is known that move is a valid move
-        //Needs modification when checks are implemented
         Piece piece = (Piece)Square[move.startPos];
         PieceType pieceType = piece.pieceType;
         PieceColor color = piece.color;
+        PieceType? takenPieceType = Square[move.endPos]?.pieceType;
+        int prevEnpassantSquare = EnPassantSquare;
+        CastlingRights prevCastlingRights = new(CastlingRights);
         Square[move.endPos] = Square[move.startPos];
         Square[move.startPos] = null;
         switch (move.moveType)
@@ -79,12 +117,12 @@ public class Board
             case MoveType.KingsideCastle:
                 Square[move.endPos+1] = null;
                 Square[move.endPos-1] = new Piece(PieceType.Rook,color);
-                CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
+                CastlingRights[color] &= ~CastlingAvailability.Kingside;
                 break;
             case MoveType.QueensideCastle:
                 Square[move.endPos-2] = null;
                 Square[move.endPos+1] = new Piece(PieceType.Rook,color);
-                CastlingAvailabilityDict[color] &= ~CastlingAvailability.Queenside;
+                CastlingRights[color] &= ~CastlingAvailability.Queenside;
                 break;
             case MoveType.InitialPawn:
                 EnPassantSquare = move.endPos + color.BackwardSquare();
@@ -103,8 +141,8 @@ public class Board
         // Revoke castling rights if moved king
         if (pieceType == PieceType.King)
         {
-            CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
-            CastlingAvailabilityDict[color] &= ~CastlingAvailability.Queenside;
+            CastlingRights[color] &= ~CastlingAvailability.Kingside;
+            CastlingRights[color] &= ~CastlingAvailability.Queenside;
             KingPositions[color] = move.endPos;
         }
         // Revoke castling rights if moved rook
@@ -113,42 +151,74 @@ public class Board
             var (file,rank) = PosToFileRank(move.startPos);
             if(file == 0 && rank == color.HomeRank())
             {
-                CastlingAvailabilityDict[color] &= ~CastlingAvailability.Queenside;
+                CastlingRights[color] &= ~CastlingAvailability.Queenside;
             }
             if(file == 7 && rank == color.HomeRank())
             {
-                CastlingAvailabilityDict[color] &= ~CastlingAvailability.Kingside;
+                CastlingRights[color] &= ~CastlingAvailability.Kingside;
             }
         }
         // Revoke opponent castling rights if taken rook
         var (endFile,endRank) = PosToFileRank(move.endPos);
         if (endFile == 0 && endRank == color.Opposite().HomeRank())
         {
-            CastlingAvailabilityDict[color.Opposite()] &= ~CastlingAvailability.Queenside;
+            CastlingRights[color.Opposite()] &= ~CastlingAvailability.Queenside;
         }
         if (endFile == 7 && endRank == color.Opposite().HomeRank())
         {
-            CastlingAvailabilityDict[color.Opposite()] &= ~CastlingAvailability.Kingside;
+            CastlingRights[color.Opposite()] &= ~CastlingAvailability.Kingside;
         }
         turnColor = turnColor.Opposite();
         // Get checks on the king and pinned pieces for the new board position
         (_checkingPieces,_pinnedPieces) = Move.GetAttacksAndPins(this,KingPositions[turnColor],turnColor.Opposite());
+        if(Move.GetMoves(this).Length == 0)
+        {
+            if(_checkingPieces.Length == 0)
+            {
+                return new(move,MoveResult.Draw,takenPieceType,prevEnpassantSquare,prevCastlingRights);
+            }
+            if (turnColor == PieceColor.White)
+            {
+                return new(move,MoveResult.BlackVictory,takenPieceType,prevEnpassantSquare,prevCastlingRights);
+            }
+                return new(move,MoveResult.WhiteVictory,takenPieceType,prevEnpassantSquare,prevCastlingRights);
+        }
+        return new(move,MoveResult.None,takenPieceType,prevEnpassantSquare,prevCastlingRights);
     }
 
-    public static bool TryParseSquare(string position,out int result)
-    {
-        result = 0;
-        if(position.Length != 2){return false;}
-        char fileChar = position[0];
-        char rankChar = position[1];
-        int file = fileChar - 'a';
-        int rank = rankChar - '1';
-        if (ValidFileRank(file, rank))
+    public void UnmakeMove(Move move,MoveInfo moveInfo)
+    {        
+        Piece piece = (Piece)Square[move.endPos];
+        PieceType pieceType = piece.pieceType;
+        PieceColor color = piece.color;
+        Square[move.startPos] = Square[move.endPos];
+        Square[move.endPos] = moveInfo.takenPieceType is not null ? new((PieceType)moveInfo.takenPieceType,color.Opposite()) : null;
+        EnPassantSquare = moveInfo.prevEnpassantSquare;
+        CastlingRights = moveInfo.prevCastlingRights;
+        switch (move.moveType)
         {
-            result = FileRankToPos(file,rank);
-            return true;
+            case MoveType.KingsideCastle:
+                Square[move.endPos+1] = new Piece(PieceType.Rook,color);
+                Square[move.endPos-1] = null;
+                break;
+            case MoveType.QueensideCastle:
+                Square[move.endPos-2] = new Piece(PieceType.Rook,color);
+                Square[move.endPos+1] = null;
+                break;
+            case MoveType.EnPassant:
+                Square[move.endPos + color.BackwardSquare()] = new Piece(PieceType.Pawn,color.Opposite());
+                break;
+            case MoveType.Promotion:
+                Square[move.startPos] = new Piece(PieceType.Pawn,color);
+                break;
         }
-        return false;
+        if (pieceType == PieceType.King)
+        {
+            KingPositions[color] = move.startPos;
+        }
+        turnColor = turnColor.Opposite();
+        // Get checks on the king and pinned pieces for the new board position
+        (_checkingPieces,_pinnedPieces) = Move.GetAttacksAndPins(this,KingPositions[turnColor],turnColor.Opposite());
     }
 
     public Board(string FENstring)
@@ -171,19 +241,36 @@ public class Board
             "b" => PieceColor.Black,
             _ => throw new ArgumentException("Invalid FEN string"),
         };
-        //Castling TODO
-        CastlingAvailabilityDict = new(){
-            [PieceColor.White] = CastlingAvailability.Both,
-            [PieceColor.Black] = CastlingAvailability.Both,
-        };
-        //En passant TODO
-        EnPassantSquare = -1;
-        //King positions TODO
+        //Castling
+        CastlingRights = new();
+        CastlingRights[PieceColor.White] = CastlingAvailability.Neither;
+        CastlingRights[PieceColor.Black] = CastlingAvailability.Neither;
+        if (CastlingFENstring.Contains('K'))
+        {
+            CastlingRights[PieceColor.White] |= CastlingAvailability.Kingside;
+        }
+        if (CastlingFENstring.Contains('Q'))
+        {
+            CastlingRights[PieceColor.White] |= CastlingAvailability.Queenside;
+        }
+        if (CastlingFENstring.Contains('k'))
+        {
+            CastlingRights[PieceColor.Black] |= CastlingAvailability.Kingside;
+        }
+        if (CastlingFENstring.Contains('q'))
+        {
+            CastlingRights[PieceColor.Black] |= CastlingAvailability.Queenside;
+        }
+        //En passant
+        EnPassantSquare = StringToPos(EnPassantFENstring);
+        //King positions
         KingPositions = new()
         {
-            [PieceColor.White] = 4,
-            [PieceColor.Black] = 60,
+            [PieceColor.White] = Array.FindIndex(Square,x => x == new Piece(PieceType.King,PieceColor.White)),
+            [PieceColor.Black] = Array.FindIndex(Square,x => x == new Piece(PieceType.King,PieceColor.Black)),
         };
+        if(KingPositions[PieceColor.White] == -1){throw new ArgumentException("Invalid FEN string");}
+        if(KingPositions[PieceColor.Black] == -1){throw new ArgumentException("Invalid FEN string");}
     }
 
     private void ParseBoardFEN(string FENstring)
